@@ -1,0 +1,42 @@
+@import "tailwindcss";
+@import "./newsreader.css";
+@import "@fontsource-variable/hanken-grotesk";
+
+@theme {
+  /* These are the only colours in the app. */
+  --color-*: initial;
+  --color-ink: #0c0c0d;
+  --color-raised: #171716;
+  --color-line: #2a2a28;
+  --color-paper: #ece8df;
+  --color-muted: #a5a198;
+  --color-faint: #857f75;
+  --color-visited: #e8c27a;
+  --color-wished: #8fb7c9;
+
+  --font-serif: "Newsreader", Georgia, serif;
+  --font-sans: "Hanken Grotesk Variable", system-ui, sans-serif;
+}
+
+@layer base {
+  html {
+    background: var(--color-ink);
+    color: var(--color-paper);
+    color-scheme: dark;
+    scrollbar-color: var(--color-line) transparent;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  ::selection {
+    background: var(--color-visited);
+    color: var(--color-ink);
+  }
+}
+
+/* Softens the bottom edge of a scrolling list, to hint that it continues. The padding keeps the last row clear of it. */
+@utility fade-end {
+  --fade: 2.5rem;
+  padding-bottom: var(--fade);
+  scroll-padding-bottom: var(--fade);
+  mask-image: linear-gradient(to top, transparent, black var(--fade));
+}

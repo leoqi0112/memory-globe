@@ -1,0 +1,77 @@
+import { z } from "zod";
+import type { AddedCity, City } from "./city";
+import { yearOf } from "./dates";
+import { CityId } from "./ids";
+import type { Stop, Trip } from "./trip";
+import type { Visit } from "./visit";
+
+export const Wish = z.object({
+  cityId: CityId,
+  addedAt: z.iso.datetime(),
+  origin: z.enum(["sample", "user"]),
+});
+export type Wish = z.infer<typeof Wish>;
+
+/** Everything a person keeps in their atlas. The curated cities are part of the app, so they are not in here. */
+export type Atlas = {
+  cities: AddedCity[];
+  visits: Visit[];
+  trips: Trip[];
+  wishes: Wish[];
+};
+
+export type CityEntry = {
+  city: City;
+  /** Most recent first, undated last. A city counts as visited when this is not empty. */
+  visits: Visit[];
+  wished: boolean;
+  /** The year the latest visit ended. Null when there are no visits, or none with a date. */
+  latestYear: number | null;
+  stops: { trip: Trip; stop: Stop; position: number }[];
+};
+
+const byName = new Intl.Collator("en", { sensitivity: "base", numeric: true });
+
+/** The atlas index: every known city in alphabetical order, joined with what the person has recorded about it. */
+export function buildIndex(curated: City[], atlas: Atlas): CityEntry[] {
+  const cities = new Map<CityId, City>();
+  for (const city of [...atlas.cities, ...curated]) cities.set(city.id, city);
+
+  const visits = Map.groupBy(atlas.visits, (visit) => visit.cityId);
+  const wished = new Set(atlas.wishes.map((wish) => wish.cityId));
+  const stops = Map.groupBy(
+    atlas.trips.flatMap((trip) => trip.stops.map((stop, index) => ({ trip, stop, position: index + 1 }))),
+    ({ stop }) => stop.cityId,
+  );
+
+  return [...cities.values()]
+    .sort((a, b) => byName.compare(a.name, b.name) || byName.compare(a.country ?? "", b.country ?? ""))
+    .map((city) => {
+      const cityVisits = (visits.get(city.id) ?? []).toSorted(latestFirst);
+      const latest = cityVisits[0];
+      return {
+        city,
+        visits: cityVisits,
+        wished: wished.has(city.id),
+        latestYear: latest?.start ? yearOf(latest.end ?? latest.start) : null,
+        stops: stops.get(city.id) ?? [],
+      };
+    });
+}
+
+function latestFirst(a: Visit, b: Visit): number {
+  if (a.start === b.start) return b.createdAt.localeCompare(a.createdAt);
+  if (a.start === null) return 1;
+  if (b.start === null) return -1;
+  return a.start < b.start ? 1 : -1;
+}
+
+/** Visits and wishes whose city is not in the index. They have nowhere to appear, so the screen has to mention them. */
+export function countWithoutCity(atlas: Atlas, index: CityEntry[]): number {
+  const known = new Set(index.map(({ city }) => city.id));
+  return [...atlas.visits, ...atlas.wishes].filter(({ cityId }) => !known.has(cityId)).length;
+}
+
+export function hasSamples(atlas: Atlas): boolean {
+  return [...atlas.visits, ...atlas.trips, ...atlas.wishes].some((record) => record.origin === "sample");
+}

@@ -1,0 +1,46 @@
+# Memory Globe
+
+An atlas of where you have been and where you want to go. It runs on your own computer, and your journal stays in your
+browser.
+
+So far it lists twelve cities with sample travels. The globe, search and journal are still to come.
+
+## Run it
+
+Needs Node 26 or later and, for the browser tests, Google Chrome.
+
+```sh
+npm install
+npm run dev
+```
+
+Then open http://127.0.0.1:3000. Browsers keep data separately for each address, so `localhost:3000` forwards there, and
+the app refuses to start rather than move to another port.
+
+For everyday use, `npm run build` followed by `npm run start` is faster. Stop the app before you build it or run the
+browser tests, and start it again afterwards: both replace the files it is serving.
+
+## Check it
+
+```sh
+npm run typecheck
+npm run lint
+npm run test           # rules and storage
+npm run test:browser   # builds the app, then tests it in Chrome at desktop and phone size
+```
+
+## Find your way around
+
+| Folder               | What it holds                                                                             |
+| -------------------- | ----------------------------------------------------------------------------------------- |
+| `src/domain`         | What a city, visit, trip and wish are, and the rules they follow. No storage, no screens. |
+| `src/data`           | The curated cities and the sample travels, which are added once to each browser.          |
+| `src/storage`        | `AtlasRepository`, the one interface the app saves through, and its two engines.          |
+| `src/features/atlas` | The screens and the state behind them.                                                    |
+| `app`                | The page, its fonts and its colours.                                                      |
+
+After changing the sample travels, clear the browser's data for 127.0.0.1 to see the new ones.
+
+To keep journals in a database instead, implement `AtlasRepository`, add it to the list in
+`tests/unit/repository.test.ts`, which every implementation has to pass, and return it from
+`src/storage/open-storage.ts`.

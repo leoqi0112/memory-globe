@@ -1,0 +1,197 @@
+import { describe, expect, it, test } from "vitest";
+import { CURATED_CITIES } from "@/data/cities";
+import { SAMPLE_ATLAS } from "@/data/samples";
+import { type Atlas, buildIndex, countWithoutCity, hasSamples, Wish } from "@/domain/atlas";
+import { City, formatCoordinates } from "@/domain/city";
+import { CityId, newId, VisitId } from "@/domain/ids";
+import { findStop, Trip } from "@/domain/trip";
+import { Visit } from "@/domain/visit";
+import { aCity, aTrip, aVisit, aWish, EMPTY } from "./records";
+
+const entry = (atlas: Atlas, id: CityId) => {
+  const found = buildIndex(CURATED_CITIES, atlas).find(({ city }) => city.id === id);
+  if (!found) throw new Error(`${id} is not in the index`);
+  return found;
+};
+
+describe("ids", () => {
+  it("creates ids that its own schema accepts", () => {
+    expect(VisitId.safeParse(newId("visit")).success).toBe(true);
+    expect(CityId.safeParse(newId("user")).success).toBe(true);
+    expect(newId("visit")).not.toBe(newId("visit"));
+  });
+
+  it.each(["", "Q", "Q0", "1490", "q1490", "Q1490 ", "Q1490\n", "user-", "visit-1"])("rejects %j as a city", (id) => {
+    expect(CityId.safeParse(id).success).toBe(false);
+  });
+});
+
+describe("the index", () => {
+  it("lists every curated city alphabetically, even with nothing recorded", () => {
+    const index = buildIndex(CURATED_CITIES.toReversed(), EMPTY);
+    expect(index.map(({ city }) => city.name)).toEqual([
+      "Buenos Aires",
+      "Cairo",
+      "Cape Town",
+      "Istanbul",
+      "London",
+      "Mexico City",
+      "Mumbai",
+      "New York",
+      "Paris",
+      "Seoul",
+      "Sydney",
+      "Tokyo",
+    ]);
+    expect(index.every(({ visits, wished, latestYear }) => !visits.length && !wished && latestYear === null)).toBe(
+      true,
+    );
+  });
+
+  it("includes added cities and ignores accents when sorting", () => {
+    const names = buildIndex(CURATED_CITIES, {
+      ...EMPTY,
+      cities: [aCity({ id: "Q90001", name: "Évora" }), aCity({ id: "Q90002", name: "Zürich" })],
+    }).map(({ city }) => city.name);
+    expect(names.slice(3, 5)).toEqual(["Évora", "Istanbul"]);
+    expect(names.at(-1)).toBe("Zürich");
+  });
+
+  it("prefers the curated record when someone added the same city earlier", () => {
+    const index = buildIndex(CURATED_CITIES, { ...EMPTY, cities: [aCity({ id: "Q90", name: "Old Paris" })] });
+    expect(index.filter(({ city }) => city.id === "Q90").map(({ city }) => city.name)).toEqual(["Paris"]);
+  });
+
+  it("puts the latest visit first and undated visits last", () => {
+    const { visits, latestYear } = entry(
+      {
+        ...EMPTY,
+        visits: [
+          aVisit({ id: "visit-undated", start: null }),
+          aVisit({ id: "visit-2019", start: "2019" }),
+          aVisit({ id: "visit-2024-01-01", start: "2024-01-01" }),
+          aVisit({ id: "visit-2023-12", start: "2023-12" }),
+        ],
+      },
+      "Q90",
+    );
+    expect(visits.map(({ id }) => id)).toEqual(["visit-2024-01-01", "visit-2023-12", "visit-2019", "visit-undated"]);
+    expect(latestYear).toBe(2024);
+  });
+
+  it("counts an undated visit as visited without inventing a year", () => {
+    const { visits, latestYear } = entry({ ...EMPTY, visits: [aVisit({ start: null })] }, "Q90");
+    expect(visits).toHaveLength(1);
+    expect(latestYear).toBeNull();
+  });
+
+  it("keeps visited and wished apart, so a city can be both", () => {
+    const { visits, wished } = entry(SAMPLE_ATLAS, "Q60");
+    expect(visits).toHaveLength(2);
+    expect(wished).toBe(true);
+  });
+
+  it("dates a stay over New Year by the year it ended", () => {
+    const visits = [aVisit({ start: "2023-12-29", end: "2024-01-03" })];
+    expect(entry({ ...EMPTY, visits }, "Q90").latestYear).toBe(2024);
+  });
+
+  it("counts visits and wishes that have no city to appear under", () => {
+    const atlas = {
+      ...EMPTY,
+      visits: [aVisit(), aVisit({ id: "visit-2", cityId: "Q404" })],
+      wishes: [aWish({ cityId: "Q404" }), aWish({ cityId: "Q90" })],
+    };
+    expect(countWithoutCity(atlas, buildIndex(CURATED_CITIES, atlas))).toBe(2);
+  });
+
+  it("lists a city twice for a trip that passes through it twice", () => {
+    const trip = aTrip({
+      stops: [
+        { id: "stop-1", cityId: "Q90" },
+        { id: "stop-2", cityId: "Q84" },
+        { id: "stop-3", cityId: "Q90" },
+      ],
+    });
+    expect(entry({ ...EMPTY, trips: [trip] }, "Q90").stops.map(({ position }) => position)).toEqual([1, 3]);
+  });
+});
+
+describe("the link from a visit to a trip stop", () => {
+  const trip = aTrip({ stops: [{ id: "stop-1", cityId: "Q90" }] });
+
+  it("resolves to the trip and the position in it", () => {
+    expect(findStop(aVisit({ stopId: "stop-1" }), [trip])).toEqual({ trip, position: 1 });
+  });
+
+  it("resolves to nothing once the trip is gone or the stop is another city", () => {
+    expect(findStop(aVisit({ stopId: "stop-1" }), [])).toBeNull();
+    expect(findStop(aVisit({ stopId: "stop-1", cityId: "Q84" }), [trip])).toBeNull();
+    expect(findStop(aVisit({ stopId: null }), [trip])).toBeNull();
+  });
+});
+
+describe("records that break the rules", () => {
+  it.each([
+    ["an end without a start", { start: null, end: "2024" }],
+    ["an end before the start", { start: "2024-10-07", end: "2024-10-04" }],
+    ["a rating of 0", { rating: 0 }],
+    ["a rating of 6", { rating: 6 }],
+    ["half a star", { rating: 3.5 }],
+  ])("refuses a visit with %s", (_, change) => {
+    expect(Visit.safeParse({ ...aVisit(), ...change }).success).toBe(false);
+  });
+
+  it("refuses a trip that ends before it starts, repeats a stop id, or has no name", () => {
+    const stop = { id: "stop-1", cityId: "Q90" } as const;
+    expect(Trip.safeParse(aTrip({ start: "2024-10-07", end: "2024-10-04" })).success).toBe(false);
+    expect(Trip.safeParse(aTrip({ stops: [stop, stop] })).success).toBe(false);
+    expect(Trip.safeParse(aTrip({ name: "  " })).success).toBe(false);
+  });
+});
+
+test.each([
+  [{ lat: 41.01, lng: 28.9603 }, "41.01° N, 28.96° E"],
+  [{ lat: -34.5997, lng: -58.3819 }, "34.60° S, 58.38° W"],
+  [{ lat: 0, lng: -0.001 }, "0.00°, 0.00°"],
+])("coordinates %j read as %s", (point, expected) => {
+  expect(formatCoordinates(point)).toBe(expected);
+});
+
+describe("the data that ships with the app", () => {
+  it("has 12 valid cities with unique ids", () => {
+    expect(CURATED_CITIES.map((city) => City.parse(city))).toHaveLength(12);
+    expect(new Set(CURATED_CITIES.map(({ id }) => id)).size).toBe(12);
+  });
+
+  it("has valid samples that are all marked as samples", () => {
+    const { cities, visits, trips, wishes } = SAMPLE_ATLAS;
+    expect(cities).toEqual([]);
+    for (const [schema, records] of [
+      [Visit, visits],
+      [Trip, trips],
+      [Wish, wishes],
+    ] as const) {
+      expect(records.length).toBeGreaterThan(0);
+      for (const record of records) expect(schema.parse(record).origin).toBe("sample");
+    }
+    expect(hasSamples(SAMPLE_ATLAS)).toBe(true);
+    expect(hasSamples(EMPTY)).toBe(false);
+  });
+
+  it("only refers to curated cities, and links each trip visit to a real stop within the trip's dates", () => {
+    const known = new Set(CURATED_CITIES.map(({ id }) => id));
+    const { visits, trips, wishes } = SAMPLE_ATLAS;
+    const used = [...visits, ...wishes, ...trips.flatMap(({ stops }) => stops)].map(({ cityId }) => cityId);
+    expect(used.filter((id) => !known.has(id))).toEqual([]);
+
+    const linked = visits.filter(({ stopId }) => stopId !== null);
+    expect(linked).toHaveLength(4);
+    for (const visit of linked) {
+      const stop = findStop(visit, trips);
+      expect(stop?.trip.status).toBe("completed");
+      expect((visit.start ?? "") >= (stop?.trip.start ?? "~")).toBe(true);
+      expect((visit.end ?? "~") <= (stop?.trip.end ?? "")).toBe(true);
+    }
+  });
+});
