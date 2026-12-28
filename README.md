@@ -23,8 +23,9 @@ browser tests, and start it again afterwards: both replace the files it is servi
 
 Every push to `main` is checked, built and published at https://leoqi0112.github.io/memory-globe/ by
 `.github/workflows/pages.yml`. Anyone can open the site, but what they record stays in their own browser. That also means
-your phone and your computer each have their own atlas. Browsers store data per address, so other sites published from the
-same GitHub account can read what is stored here.
+your phone and your computer each have their own atlas, and so do the app on your computer and the published site, even in
+the same browser. Browsers store data per address, so other sites published from the same GitHub account can read what is
+stored here.
 
 GitHub Pages only serves files. Anything that needs a server, as live AI requests will, works only in the app on your own
 computer.
@@ -50,7 +51,7 @@ BASE_URL=https://leoqi0112.github.io/memory-globe/ npm run test:browser   # test
 | `src/features/atlas` | The screens and the state behind them.                                                    |
 | `app`                | The page, its fonts and its colours.                                                      |
 
-After changing the sample travels, clear the browser's data for 127.0.0.1 to see the new ones.
+After changing the sample travels, clear the browser's data for the address you use to see the new ones.
 
 To keep journals in a database instead, implement `AtlasRepository`, add it to the list in
 `tests/unit/repository.test.ts`, which every implementation has to pass, and return it from

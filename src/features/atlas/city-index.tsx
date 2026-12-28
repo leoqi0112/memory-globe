@@ -26,14 +26,14 @@ export function CityIndex({ entries, selectedId, onSelect }: Props) {
             type="button"
             aria-current={city.id === selectedId ? "true" : undefined}
             onClick={() => onSelect(city.id)}
-            className="grid w-full cursor-pointer grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 px-5 py-2.5 text-left transition-colors hover:bg-raised focus-visible:outline-2 focus-visible:outline-paper focus-visible:-outline-offset-2 aria-[current]:bg-raised aria-[current]:shadow-[inset_2px_0_0_var(--color-paper)] lg:px-3"
+            className="grid w-full cursor-pointer grid-cols-[auto_minmax(min(7rem,50%),1fr)_auto] items-center gap-x-3 px-5 py-2.5 text-left transition-colors hover:bg-raised focus-visible:outline-2 focus-visible:outline-paper focus-visible:-outline-offset-2 aria-[current]:bg-raised aria-[current]:shadow-[inset_2px_0_0_var(--color-paper)] lg:px-3"
           >
             <StatusMark visited={visits.length > 0} wished={wished} />
             <span className="flex min-w-0 flex-wrap items-baseline gap-x-2.5">
               <span className="wrap-anywhere font-serif text-[1.1875rem] leading-snug">{city.name}</span>
               <span className="text-[0.8125rem] text-faint">{formatPlace(city)}</span>
             </span>
-            <span className="flex gap-x-3 text-[0.8125rem] text-muted tabular-nums">
+            <span className="flex flex-wrap justify-end gap-x-3 text-right text-[0.8125rem] text-muted tabular-nums">
               {wished && <span>Wishlist</span>}
               {visits.length > 0 && <span>{latestYear === null ? "Visited" : `Visited ${latestYear}`}</span>}
             </span>

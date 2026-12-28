@@ -23,7 +23,8 @@ const onThisComputer: NextConfig = {
 /** Set by the workflow that publishes the site: the folder GitHub Pages serves it from, such as "/memory-globe". */
 const pagesBasePath = process.env.PAGES_BASE_PATH;
 
-// GitHub Pages has no server for the app to run on, so there it is exported as a folder of files.
+// GitHub Pages has no server for the app to run on, so there it is exported as a folder of files. Both versions are
+// built in .next. After building this one here, build the normal one again before starting the app.
 const onGitHubPages: NextConfig = { output: "export", basePath: pagesBasePath };
 
 const nextConfig: NextConfig = { ...shared, ...(pagesBasePath === undefined ? onThisComputer : onGitHubPages) };

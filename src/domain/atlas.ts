@@ -37,9 +37,9 @@ export function buildIndex(curated: City[], atlas: Atlas): CityEntry[] {
   const cities = new Map<CityId, City>();
   for (const city of [...atlas.cities, ...curated]) cities.set(city.id, city);
 
-  const visits = Map.groupBy(atlas.visits, (visit) => visit.cityId);
+  const visits = groupBy(atlas.visits, (visit) => visit.cityId);
   const wished = new Set(atlas.wishes.map((wish) => wish.cityId));
-  const stops = Map.groupBy(
+  const stops = groupBy(
     atlas.trips.flatMap((trip) => trip.stops.map((stop, index) => ({ trip, stop, position: index + 1 }))),
     ({ stop }) => stop.cityId,
   );
@@ -57,6 +57,17 @@ export function buildIndex(curated: City[], atlas: Atlas): CityEntry[] {
         stops: stops.get(city.id) ?? [],
       };
     });
+}
+
+/** What Map.groupBy does. Safari has that only since version 17.4, and many older phones cannot be updated so far. */
+function groupBy<Key, Item>(items: Item[], keyOf: (item: Item) => Key): Map<Key, Item[]> {
+  const groups = new Map<Key, Item[]>();
+  for (const item of items) {
+    const group = groups.get(keyOf(item));
+    if (group) group.push(item);
+    else groups.set(keyOf(item), [item]);
+  }
+  return groups;
 }
 
 function latestFirst(a: Visit, b: Visit): number {

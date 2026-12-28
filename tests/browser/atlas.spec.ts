@@ -187,19 +187,32 @@ test("never breaks a city's name in the middle of a word", async ({ page }) => {
     const heading = page.getByRole("heading", { name });
     for (const width of [320, 390, 768, 1024, 1440, 2560]) {
       await page.setViewportSize({ width, height: 900 });
-      const broken = await heading.evaluate((title) => {
-        const text = title.firstChild as Text;
-        return [...text.data.matchAll(/\S+/g)].flatMap(({ 0: word, index }) => {
-          const range = document.createRange();
-          range.setStart(text, index);
-          range.setEnd(text, index + word.length);
-          return range.getClientRects().length > 1 ? [word] : [];
-        });
-      });
-      expect(broken, `at ${width}px`).toEqual([]);
+      expect(await heading.evaluate(brokenWords), `at ${width}px`).toEqual([]);
     }
   }
 });
+
+test("keeps the names in the list whole when text is set to twice its size", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("./");
+  await expect(page.getByText(summary)).toBeVisible();
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = "200%";
+  });
+  for (const name of ["Buenos Aires", "Mexico City", "New York"])
+    expect(await page.getByText(name, { exact: true }).evaluate(brokenWords)).toEqual([]);
+});
+
+/** The words in an element's text that continue on another line. */
+function brokenWords(element: Element): string[] {
+  const text = element.firstChild as Text;
+  return [...text.data.matchAll(/\S+/g)].flatMap(({ 0: word, index }) => {
+    const range = document.createRange();
+    range.setStart(text, index);
+    range.setEnd(text, index + word.length);
+    return range.getClientRects().length > 1 ? [word] : [];
+  });
+}
 
 test("still shows the chosen row in a very short window", async ({ page }) => {
   for (const [width, height] of [
@@ -283,10 +296,31 @@ test("never scrolls sideways, down to the narrowest phones", async ({ page }) =>
 test.describe("without JavaScript", () => {
   test.use({ javaScriptEnabled: false });
 
-  test("the list of cities is already in the page", async ({ page }) => {
+  test("the list of cities is already in the page, and a sentence says what is missing", async ({ page }) => {
     await page.goto("./");
     await expect(page.getByRole("listitem")).toHaveCount(12);
+    // Playwright leaves <noscript> out when it searches by text.
+    await expect(page.locator("noscript p")).toBeInViewport();
   });
+});
+
+test("works without the functions that browsers gained after Safari 16.4 and Chrome 111", async ({ page }) => {
+  await page.addInitScript(() => {
+    const newer: [object, string[]][] = [
+      [Map, ["groupBy"]],
+      [Object, ["groupBy"]],
+      [Array, ["fromAsync"]],
+      [Promise, ["withResolvers", "try"]],
+      [URL, ["canParse", "parse"]],
+      [Set.prototype, ["union", "intersection", "difference", "isSubsetOf", "isSupersetOf", "isDisjointFrom"]],
+      [Object.getPrototypeOf(Object.getPrototypeOf([].values())), ["map", "filter", "take", "drop", "toArray", "some"]],
+    ];
+    for (const [owner, names] of newer) for (const name of names) Reflect.deleteProperty(owner, name);
+  });
+  await page.goto("./");
+  await expect(page.getByText(summary)).toBeVisible();
+  await page.getByRole("button", { name: /^Istanbul/ }).click();
+  await expect(page.getByText("Rated 5 out of 5")).toBeVisible();
 });
 
 test("localhost leads to the one address that holds the journal", async ({ request, baseURL }) => {

@@ -30,6 +30,14 @@ jobs:
       - run: npm run build
         env:
           PAGES_BASE_PATH: ${{ steps.pages.outputs.base_path }}
+      # These files have no server behind them and a folder in front of every address, which the normal version does not.
+      - name: Test what will be published
+        run: |
+          mkdir -p "site$BASE_PATH" && cp -r out/. "site$BASE_PATH"
+          python3 -m http.server 8000 --bind 127.0.0.1 --directory site > /dev/null 2>&1 &
+          BASE_URL="http://127.0.0.1:8000$BASE_PATH/" npm run test:browser -- --workers=1
+        env:
+          BASE_PATH: ${{ steps.pages.outputs.base_path }}
       - uses: actions/upload-pages-artifact@v5
         with:
           path: out

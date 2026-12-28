@@ -22,8 +22,14 @@ export function AtlasShell() {
         <header className="px-5 pt-6 pb-5 lg:px-3 lg:pt-0 lg:pb-7">
           <h1 className="font-serif text-[1.375rem] leading-tight">Memory Globe</h1>
           <p className="mt-1.5 min-h-5 text-[0.8125rem] text-muted leading-5" role="status">
-            {storage === "saved" || storage === "temporary" ? summarise(entries, atlas) : null}
+            {storage === "opening" && "Opening your atlas"}
+            {(storage === "saved" || storage === "temporary") && summarise(entries, atlas)}
           </p>
+          <noscript>
+            <p className="mt-3 text-[0.8125rem] leading-5">
+              Memory Globe needs JavaScript. Without it, only this list appears.
+            </p>
+          </noscript>
           <Notice storage={storage} missing={unreadable + countWithoutCity(atlas, entries)} />
         </header>
         <CityIndex entries={entries} selectedId={selectedId} onSelect={select} />
