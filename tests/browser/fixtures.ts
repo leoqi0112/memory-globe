@@ -11,7 +11,9 @@ export const test = base.extend<{ expectedConsole: RegExp[]; watch: undefined }>
       };
       page.on("console", (message) => {
         const developmentChatter = /React DevTools|\[HMR\]|\[Fast Refresh\]/.test(message.text());
-        if (!developmentChatter) report(`${message.type()}: ${message.text()}`);
+        // Chrome's own remark on a computer without a graphics card, such as the one that publishes the site.
+        const aboutSpeed = /GL Driver Message \(OpenGL, Performance/.test(message.text());
+        if (!developmentChatter && !aboutSpeed) report(`${message.type()}: ${message.text()}`);
       });
       page.on("pageerror", (error) => report(`uncaught: ${error.message}`));
       page.on("request", (request) => {
@@ -25,6 +27,17 @@ export const test = base.extend<{ expectedConsole: RegExp[]; watch: undefined }>
     { auto: true },
   ],
 });
+
+export const rowOf = (page: Page, name: string) =>
+  page.getByRole("button", { name: new RegExp(`^${name}`), includeHidden: true });
+
+/** Chooses a city from the list. On a phone, an open city takes the list's place and has to be closed first. */
+export async function choose(page: Page, name: string) {
+  await rowOf(page, name).waitFor({ state: "attached" });
+  if (!(await rowOf(page, name).isVisible())) await page.getByRole("button", { name: "Close" }).click();
+  await rowOf(page, name).click();
+  await expect(page.getByRole("heading", { level: 2 })).toHaveText(name);
+}
 
 /** Reads or writes the app's database directly, the way a previous session would have left it. */
 export async function withDatabase(page: Page, records: Record<string, unknown[]> = {}) {

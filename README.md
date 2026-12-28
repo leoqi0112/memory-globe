@@ -2,7 +2,8 @@
 
 An atlas of where you have been and where you want to go. It keeps everything in your own browser and sends nothing away.
 
-So far it lists twelve cities with sample travels. The globe, search and journal are still to come.
+So far it shows twelve cities with sample travels on a globe, and flies to the one you choose. Routes, search and the
+journal are still to come.
 
 ## Run it
 
@@ -49,7 +50,12 @@ BASE_URL=https://leoqi0112.github.io/memory-globe/ npm run test:browser   # test
 | `src/data`           | The curated cities and the sample travels, which are added once to each browser.          |
 | `src/storage`        | `AtlasRepository`, the one interface the app saves through, and its two engines.          |
 | `src/features/atlas` | The screens and the state behind them.                                                    |
-| `app`                | The page, its fonts and its colours.                                                      |
+| `src/features/globe` | The globe: how it looks, where its camera goes, and the outlines of the land.             |
+| `app`                | The page, its fonts, its colours and its layout.                                          |
+| `scripts`            | Packs the outlines of the land. Only needed to change how detailed they are.              |
+
+[MapLibre](https://maplibre.org) draws the globe, with outlines from [Natural Earth](https://www.naturalearthdata.com),
+which are in the public domain. They are part of the app, so it needs neither a map service nor a key.
 
 After changing the sample travels, clear the browser's data for the address you use to see the new ones.
 

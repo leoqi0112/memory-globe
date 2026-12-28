@@ -1,0 +1,315 @@
+import * as maplibregl from "maplibre-gl";
+import "maplibre-gl/dist/maplibre-gl.css";
+import type { CityEntry } from "@/domain/atlas";
+import type { City } from "@/domain/city";
+import type { CityId } from "@/domain/ids";
+import { mapStyle } from "./map-style";
+import { type Frame, facesCamera, outlineOf, radiusForOutline, radiusForZoom, sameFrame, zoomForRadius } from "./view";
+
+maplibregl.setWorkerUrl(new URL("maplibre-gl/dist/maplibre-gl-worker.mjs", import.meta.url).toString());
+
+export type Globe = {
+  setCities: (entries: CityEntry[]) => void;
+  /** Flies to a city, or back to the whole globe when it is null, and keeps it in the middle of the free space. */
+  show: (id: CityId | null) => void;
+  setFrame: (frame: Frame) => void;
+  remove: () => void;
+};
+
+export type GlobeEvents = {
+  onSelect: (id: CityId) => void;
+  onReady: () => void;
+  /** Something it cannot do without did not arrive. */
+  onFailed: () => void;
+  /** The browser has taken the graphics away. It usually gives them back after a moment. */
+  onLost: () => void;
+  onRestored: () => void;
+};
+
+const START = { lng: -20, lat: 18 };
+const DEGREES_PER_SECOND = 2;
+/** How much of the free space the whole globe takes up. */
+const FILL = 0.9;
+/** Closer than this, the outlines of the land look rough. The globe's radius in pixels. */
+const LARGEST_RADIUS = 6000;
+/** Where the map data ends. Beyond it lie only the poles. */
+const HIGHEST_LATITUDE = 85;
+/** From one point to the one opposite, in metres. */
+const HALF_WAY_ROUND = 20_015_000;
+/** How far from a marker a click still counts, in pixels. Large enough for a fingertip. */
+const REACH = 22;
+/** How far an arrow key turns the globe, in pixels. */
+const STEPS: Record<string, [number, number]> = {
+  ArrowLeft: [-100, 0],
+  ArrowRight: [100, 0],
+  ArrowUp: [0, -100],
+  ArrowDown: [0, 100],
+};
+
+export function createGlobe(container: HTMLElement, shade: HTMLElement, firstFrame: Frame, events: GlobeEvents): Globe {
+  let frame = firstFrame;
+  let entries: CityEntry[] = [];
+  /** The city that the camera shows or is flying to, and how large the globe is then. Null is the whole globe. */
+  let aim: { city: City; radius: number } | null = null;
+  /** Whether a person has moved the globe themselves since then. */
+  let moved = false;
+
+  const colours = getComputedStyle(container);
+  const map = new maplibregl.Map({
+    container,
+    style: mapStyle((name) => colours.getPropertyValue(`--color-${name}`).trim()),
+    ...viewFrom(START.lng),
+    // North stays up and the globe upright.
+    dragRotate: false,
+    touchPitch: false,
+    boxZoom: false,
+    // A double click on a city would otherwise interrupt the flight there.
+    doubleClickZoom: false,
+    clickTolerance: 6,
+    trackResize: false,
+    // Names follow at once. Fading, they would drift across the globe for a while after their city has gone behind it.
+    fadeDuration: 0,
+    attributionControl: false,
+    // Sharp on the largest screens too. By default it draws no more than 4096 pixels across.
+    maxCanvasSize: [8192, 8192],
+    canvasContextAttributes: { antialias: true },
+    locale: { "Map.Title": "Globe. The arrow keys turn it, plus and minus zoom." },
+  });
+  map.touchZoomRotate.disableRotation();
+  map.keyboard.disableRotation();
+  map.setTransformConstrain(limit);
+  // Once more, because the map applies the limit to the zoom before it knows the latitude.
+  map.jumpTo({ ...viewFrom(START.lng), padding: frame });
+
+  function wholeRadius() {
+    const free = Math.min(frame.width - frame.left - frame.right, frame.height - frame.top - frame.bottom);
+    return radiusForOutline((Math.max(free, 160) * FILL) / 2, frame.height);
+  }
+
+  /** Nobody can lose the globe: seen whole is as far away as it gets. When a panel makes room, it may grow slowly. */
+  function limit(center: maplibregl.LngLat, zoom: number) {
+    const lat = Math.min(Math.max(center.lat, -HIGHEST_LATITUDE), HIGHEST_LATITUDE);
+    const [furthest, closest] = [
+      zoomForRadius(Math.min(wholeRadius(), radiusNow()), lat),
+      zoomForRadius(LARGEST_RADIUS, lat),
+    ];
+    return { center: new maplibregl.LngLat(center.lng, lat), zoom: Math.min(Math.max(zoom, furthest), closest) };
+  }
+
+  /** The view of the aim. The whole globe has no longitude of its own, so it keeps the one it is seen from. */
+  function viewFrom(lng: number) {
+    const { lat } = aim?.city ?? START;
+    return {
+      center: [aim?.city.lng ?? lng, lat] as [number, number],
+      zoom: zoomForRadius(aim?.radius ?? wholeRadius(), lat),
+    };
+  }
+
+  // ---- What is on it
+
+  async function draw() {
+    const shown = entries;
+    // Names are drawn once and then kept, so their letters have to be there first. The markers do not wait for them.
+    const letters = shown.map(({ city }) => city.name).join("");
+    if (!document.fonts.check("1em Newsreader", letters)) put(shown, false);
+    await document.fonts.load("1em Newsreader", letters).catch(() => []);
+    if (shown === entries) put(shown, true);
+  }
+
+  function put(shown: CityEntry[], named: boolean) {
+    void map.getSource<maplibregl.GeoJSONSource>("cities")?.setData({
+      type: "FeatureCollection",
+      features: shown.map(({ city, visits, wished }) => ({
+        type: "Feature",
+        properties: {
+          id: city.id,
+          name: named ? city.name : "",
+          visited: visits.length > 0,
+          wished,
+          chosen: city.id === aim?.city.id,
+        },
+        geometry: { type: "Point", coordinates: [city.lng, city.lat] },
+      })),
+    });
+  }
+
+  map.on("style.load", () => void draw());
+  // The style asks for one image, a transparent square as large as a dot.
+  map.setMissingStyleImageResolver((id) => {
+    map.addImage(id, { width: 12, height: 12, data: new Uint8Array(12 * 12 * 4) });
+  });
+  let isReady = false;
+  map.once("load", () => {
+    isReady = true;
+    events.onReady();
+  });
+  map.on("error", ({ error }) => {
+    console.warn("The globe reported a problem:", error);
+    if (!isReady) events.onFailed();
+  });
+  map.on("webglcontextlost", events.onLost);
+  map.on("webglcontextrestored", events.onRestored);
+
+  // ---- Moving it
+
+  const listening = new AbortController();
+  let turning = 0;
+  function stopTurning() {
+    cancelAnimationFrame(turning);
+    turning = 0;
+  }
+
+  // Until someone does something, the globe turns once around, unless this computer can hardly keep up with it.
+  const calm = matchMedia("(prefers-reduced-motion: reduce)");
+  if (!calm.matches) {
+    let last = performance.now();
+    let turned = 0;
+    let slowFrames = 0;
+    const turn = (now: number) => {
+      const step = (DEGREES_PER_SECOND * Math.min(now - last, 100)) / 1000;
+      slowFrames = now - last > 90 ? slowFrames + 1 : 0;
+      map.jumpTo({ ...viewFrom(map.getCenter().lng - step), padding: frame });
+      last = now;
+      turned += step;
+      turning = !calm.matches && turned < 360 && slowFrames < 10 ? requestAnimationFrame(turn) : 0;
+    };
+    turning = requestAnimationFrame(turn);
+    for (const type of ["pointerdown", "wheel", "keydown"])
+      window.addEventListener(type, stopTurning, { capture: true, passive: true, signal: listening.signal });
+  }
+
+  /** A window can move to a sharper screen without changing its size. */
+  function watchSharpness() {
+    const screen = matchMedia(`(resolution: ${devicePixelRatio}dppx)`);
+    const adapt = () => {
+      map.resize();
+      map.redraw();
+      watchSharpness();
+    };
+    screen.addEventListener("change", adapt, { once: true, signal: listening.signal });
+  }
+  watchSharpness();
+
+  map.on("movestart", ({ originalEvent }) => {
+    if (originalEvent) moved = true;
+  });
+  // The first step of a mouse wheel moves the globe without naming its event.
+  map.on("wheel", () => {
+    moved = true;
+  });
+
+  // MapLibre's own arrow keys keep its zoom instead of the globe's size, so the globe would grow towards the poles.
+  container.addEventListener(
+    "keydown",
+    (event) => {
+      const step = STEPS[event.key];
+      if (!step || event.altKey || event.ctrlKey || event.metaKey) return;
+      event.preventDefault();
+      event.stopPropagation();
+      map.panBy(step, { duration: 300, easing: (t) => t * (2 - t) }, { originalEvent: event });
+    },
+    { capture: true, signal: listening.signal },
+  );
+
+  // Two fingers on the list can magnify the whole page. Then two fingers on the globe have to be able to undo it.
+  const looking = window.visualViewport;
+  looking?.addEventListener(
+    "resize",
+    () => {
+      for (const zooming of [map.touchZoomRotate, map.scrollZoom])
+        looking.scale > 1.01 ? zooming.disable() : zooming.enable();
+    },
+    { signal: listening.signal },
+  );
+
+  /** Takes the camera to its aim. How long that takes grows with the distance, but gently. */
+  function fly() {
+    const view = viewFrom(map.getCenter().lng);
+    const halfway = map.getCenter().distanceTo(maplibregl.LngLat.convert(view.center)) / HALF_WAY_ROUND;
+    map.flyTo({
+      ...view,
+      padding: frame,
+      duration: 800 + 2000 * Math.sqrt(halfway),
+    });
+  }
+
+  function radiusNow() {
+    return radiusForZoom(map.getZoom(), map.getCenter().lat);
+  }
+
+  /** Darkens the globe towards its edge, so that it looks round. */
+  function drawShade() {
+    const { x, y } = map.project(map.getCenter());
+    const edge = outlineOf(radiusNow(), frame.height);
+    shade.style.backgroundImage = `radial-gradient(circle at ${x}px ${y}px, transparent ${edge * 0.55}px, var(--color-shade) ${edge}px)`;
+  }
+  map.on("move", drawShade);
+  drawShade();
+
+  // ---- Choosing on it
+
+  /** The nearest city within reach. MapLibre's own search leaves some out where it includes space beside the globe. */
+  function cityAt(point: maplibregl.Point): CityId | null {
+    // A name belongs to its own city, even where the dot of another one is closer.
+    const [name] = map.getLayer("names") ? map.queryRenderedFeatures(point, { layers: ["names"] }) : [];
+    if (name) return name.properties.id;
+    const centre = map.getCenter();
+    const radius = radiusNow();
+    let nearest: CityId | null = null;
+    let shortest = REACH;
+    for (const { city } of entries) {
+      if (!facesCamera(city, centre, radius, frame.height)) continue;
+      const at = map.project([city.lng, city.lat]);
+      const distance = at.dist(point);
+      if (distance <= shortest) [nearest, shortest] = [city.id, distance];
+    }
+    return nearest;
+  }
+
+  map.on("click", ({ point }) => {
+    const id = cityAt(point);
+    if (id) events.onSelect(id);
+    // Pressing the globe stops a flight, so that it can be caught and turned. If it was only a click, carry on.
+    else if (!moved) fly();
+  });
+  map.on("mousemove", ({ point }) => {
+    map.getCanvas().style.cursor = cityAt(point) ? "pointer" : "";
+  });
+
+  return {
+    setCities(next) {
+      entries = next;
+      void draw();
+    },
+    show(id) {
+      const city = entries.find((entry) => entry.city.id === id)?.city ?? null;
+      if (!city && !aim) return;
+      stopTurning();
+      // Large enough to see the region around the city, but never smaller than it already is.
+      aim = city && { city, radius: Math.max(900, frame.height * 1.2, radiusNow()) };
+      moved = false;
+      void draw();
+      fly();
+    },
+    setFrame(next) {
+      if (sameFrame(frame, next)) return;
+      const resized = frame.width !== next.width || frame.height !== next.height;
+      const share = radiusNow() / wholeRadius();
+      frame = next;
+      if (resized) map.resize();
+      // When only the free space changes, a panel has opened or closed, and the globe glides over.
+      if (moved) {
+        const zoom = zoomForRadius(share * wholeRadius(), map.getCenter().lat);
+        map.easeTo({ zoom, padding: frame, duration: resized ? 0 : 500 });
+      } else if (turning || (resized && !map.isMoving()))
+        map.jumpTo({ ...viewFrom(map.getCenter().lng), padding: frame });
+      else fly();
+      if (resized) map.redraw();
+    },
+    remove() {
+      stopTurning();
+      listening.abort();
+      map.remove();
+    },
+  };
+}

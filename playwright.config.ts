@@ -11,8 +11,17 @@ export default defineConfig({
   testDir: "tests/browser",
   fullyParallel: true,
   forbidOnly: true,
-  // Uses the Chrome that is already installed instead of downloading another browser.
-  use: { baseURL, channel: "chrome", timezoneId: "America/Los_Angeles" },
+  // GitHub's computers have no graphics card, so everything about the globe takes longer there.
+  timeout: process.env.CI ? 120_000 : 30_000,
+  expect: { timeout: process.env.CI ? 20_000 : 5_000 },
+  use: {
+    baseURL,
+    // Uses the Chrome that is already installed instead of downloading another browser.
+    channel: "chrome",
+    timezoneId: "America/Los_Angeles",
+    // The globe then stands still and jumps instead of flying. The tests about movement switch it back on.
+    reducedMotion: "reduce",
+  },
   projects: [
     { name: "desktop", use: { viewport: { width: 1440, height: 900 } } },
     { name: "phone", use: { ...devices["Pixel 7"], viewport: { width: 390, height: 844 } } },

@@ -17,7 +17,7 @@ export function CityPlate({ entry, trips }: { entry: CityEntry; trips: Trip[] })
       {/* As large as the space allows, but small enough to keep the longest word of the name on one line. */}
       <h2
         style={{ "--longest": longestWord } as CSSProperties}
-        className="-ml-[0.04em] wrap-anywhere text-balance font-light font-serif text-[clamp(1.75rem,min(15cqi,16dvh,185cqi/var(--longest)),8.25rem)] leading-[0.95] tracking-[-0.03em]"
+        className="-ml-[0.04em] wrap-anywhere pr-8 text-balance font-light font-serif text-[clamp(1.5rem,min(15cqi,16dvh,(185cqi-4rem)/var(--longest)),8.25rem)] leading-[0.95] tracking-[-0.03em]"
       >
         {city.name}
       </h2>

@@ -1,38 +1,64 @@
 "use client";
 
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { CURATED_CITIES } from "@/data/cities";
 import { type Atlas, buildIndex, type CityEntry, countWithoutCity, shareOfSamples } from "@/domain/atlas";
+import { Globe } from "../globe/globe";
 import { type AtlasState, useAtlas } from "./atlas-store";
-import { CityIndex } from "./city-index";
-import { CityPlate } from "./city-plate";
+import { CityIndex, rowId } from "./city-index";
+import { CityPanel } from "./city-panel";
 
 export function AtlasShell() {
-  const { storage, atlas, unreadable, selectedId, open, select } = useAtlas();
+  const { storage, atlas, unreadable, selection, open, select, deselect } = useAtlas();
   const entries = useMemo(() => buildIndex(CURATED_CITIES, atlas), [atlas]);
-  const selected = entries.find(({ city }) => city.id === selectedId);
+  const selected = entries.find(({ city }) => city.id === selection?.cityId);
+  const panel = useRef<HTMLElement>(null);
+  const lastId = useRef(selection?.cityId);
 
   useEffect(() => {
     void open();
   }, [open]);
 
+  // Opening a city can hide the row that had the focus, and closing it removes the button that did.
+  useEffect(() => {
+    panel.current?.scrollTo(0, 0);
+    const focused = document.activeElement;
+    const isLost = focused === document.body || focused?.getClientRects().length === 0;
+    if (isLost && selection) panel.current?.focus({ preventScroll: true });
+    if (isLost && !selection && lastId.current) document.getElementById(rowId(lastId.current))?.focus();
+    lastId.current = selection?.cityId;
+  }, [selection]);
+
   return (
-    <main className="grid h-dvh grid-rows-[minmax(0,1fr)_auto] lg:grid-cols-[28rem_minmax(0,1fr)] lg:grid-rows-1">
-      <div className="fade-end scroll-pt-1 overflow-y-auto overscroll-contain lg:pt-10 lg:pl-9">
-        <header className="px-5 pt-6 pb-5 lg:px-3 lg:pt-0 lg:pb-7">
-          <h1 className="font-serif text-[1.375rem] leading-tight">Memory Globe</h1>
-          <p className="mt-1.5 min-h-5 text-[0.8125rem] text-muted leading-5" role="status">
-            {storage === "opening" && "Opening your atlas"}
-            {(storage === "saved" || storage === "temporary") && summarise(entries, atlas)}
+    <main
+      onKeyDown={({ key }) => key === "Escape" && deselect()}
+      // Clipped rather than hidden, so that not even moving the focus can push the page out of place.
+      className="atlas-layout relative isolate h-dvh overflow-clip"
+    >
+      {/* Keeps the text readable when the globe is so close that it passes underneath. */}
+      <div className="pointer-events-none -z-10 -mb-10 bg-linear-to-b from-ink via-60% via-ink/85 to-transparent [grid-area:header] lg:-mr-24 lg:mb-0 lg:bg-linear-to-r lg:from-ink lg:via-75% lg:via-ink/95 lg:[grid-area:1/1/-1/2] max-lg:[@media(orientation:landscape)_and_(height<32rem)]:bg-ink" />
+
+      <header className="pointer-events-none px-5 pt-5 pb-4 [grid-area:header] lg:px-9 lg:pt-9 lg:pb-6">
+        <h1 className="font-serif text-[1.375rem] leading-tight">Memory Globe</h1>
+        <p className="mt-1.5 min-h-5 text-[0.8125rem] text-muted leading-5" role="status">
+          {storage === "opening" && "Opening your atlas"}
+          {(storage === "saved" || storage === "temporary") && summarise(entries, atlas)}
+        </p>
+        <noscript>
+          <style>{"header [role=status] { display: none }"}</style>
+          <p className="mt-3 text-[0.8125rem] leading-5">
+            Memory Globe needs JavaScript. Without it, only this list appears.
           </p>
-          <noscript>
-            <p className="mt-3 text-[0.8125rem] leading-5">
-              Memory Globe needs JavaScript. Without it, only this list appears.
-            </p>
-          </noscript>
-          <Notice storage={storage} missing={unreadable + countWithoutCity(atlas, entries)} />
-        </header>
-        <CityIndex entries={entries} selectedId={selectedId} onSelect={select} />
+        </noscript>
+        <Notice storage={storage} missing={unreadable + countWithoutCity(atlas, entries)} />
+      </header>
+
+      <div
+        className={`flex max-h-full min-h-0 flex-col self-start bg-ink [grid-area:sheet] lg:bg-transparent lg:pl-6 ${selected ? "max-lg:hidden" : ""}`}
+      >
+        <div className="fade-end scroll-pt-1 overflow-y-auto overscroll-contain">
+          <CityIndex entries={entries} selectedId={selection?.cityId ?? null} onSelect={select} />
+        </div>
       </div>
 
       {/* Always present, because screen readers announce a change to a region but not the arrival of a new one. */}
@@ -40,22 +66,9 @@ export function AtlasShell() {
         {selected?.city.name}
       </p>
 
-      <section
-        key={selectedId}
-        aria-label="Selected city"
-        // Focusable because it can scroll, which must also work from the keyboard.
-        // biome-ignore lint/a11y/noNoninteractiveTabindex: see above
-        tabIndex={0}
-        className="flex max-h-[46dvh] flex-col overflow-y-auto overscroll-contain border-line border-t px-5 py-5 focus-visible:outline-2 focus-visible:outline-paper focus-visible:-outline-offset-2 lg:max-h-none lg:border-0 lg:px-24 lg:py-14"
-      >
-        <div className="lg:mt-auto">
-          {selected ? (
-            <CityPlate entry={selected} trips={atlas.trips} />
-          ) : (
-            <p className="font-serif text-lg text-muted lg:text-2xl">Choose a city.</p>
-          )}
-        </div>
-      </section>
+      {selected && <CityPanel ref={panel} entry={selected} trips={atlas.trips} onClose={deselect} />}
+
+      <Globe entries={entries} selection={selection} onSelect={select} />
     </main>
   );
 }

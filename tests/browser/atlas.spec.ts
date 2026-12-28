@@ -1,5 +1,5 @@
 import { AxeBuilder } from "@axe-core/playwright";
-import { expect, test, withDatabase } from "./fixtures";
+import { choose, expect, rowOf, test, withDatabase } from "./fixtures";
 
 const summary = "7 visited, 4 on the wishlist, all invented samples";
 
@@ -30,31 +30,30 @@ test("shows a chosen city and its record", async ({ page }) => {
   await page.goto("./");
   await expect(page.getByText(summary)).toBeVisible();
 
-  const istanbul = page.getByRole("button", { name: /^Istanbul/ });
-  await istanbul.click();
-  await expect(istanbul).toHaveAttribute("aria-current", "true");
+  await choose(page, "Istanbul");
+  await expect(rowOf(page, "Istanbul")).toHaveAttribute("aria-current", "true");
   await expect(page.getByRole("heading", { name: "Istanbul" })).toBeInViewport();
   await expect(page.getByText("41.01° N, 28.96° E")).toBeVisible();
   await expect(page.getByText(/11\s–\s16 October 2024/)).toBeVisible();
   await expect(page.getByText("Rated 5 out of 5")).toBeVisible();
   await expect(page.getByText("London to Cairo, stop 3 of 4")).toBeVisible();
 
-  const tokyo = page.getByRole("button", { name: /^Tokyo/ });
-  await tokyo.click();
-  await expect(tokyo).toBeInViewport({ ratio: 1 });
-  await expect(istanbul).not.toHaveAttribute("aria-current");
+  await choose(page, "Tokyo");
+  await expect(rowOf(page, "Istanbul")).not.toHaveAttribute("aria-current");
   await expect(page.getByRole("heading", { name: "Tokyo" })).toBeInViewport();
   await expect(page.getByText(/^Across the Pacific, stop 2 of 4, planned for April\s–\sMay 2027$/)).toBeVisible();
 });
 
-test("keeps the chosen city's row in view when its details open", async ({ page }) => {
+test("closes a city and returns to its row in the list", async ({ page }) => {
   await page.goto("./");
   await expect(page.getByText(summary)).toBeVisible();
-  for (const name of [/^New York/, /^Paris/, /^Cairo/, /^Sydney/]) {
-    const row = page.getByRole("button", { name });
-    await row.click();
-    await expect(page.getByRole("heading", { level: 2 })).toHaveText(name);
-    await expect(row).toBeInViewport({ ratio: 1 });
+  for (const name of ["New York", "Paris", "Cairo", "Sydney"]) {
+    await choose(page, name);
+    await page.getByRole("button", { name: "Close" }).click();
+    await expect(page.getByRole("heading", { level: 2 })).toHaveCount(0);
+    await expect(rowOf(page, name)).toBeFocused();
+    await expect(rowOf(page, name)).toBeInViewport({ ratio: 1 });
+    await expect(rowOf(page, name)).not.toHaveAttribute("aria-current");
   }
 });
 
@@ -65,12 +64,16 @@ test("works from the keyboard alone", async ({ page }) => {
   await expect(page.getByRole("button", { name: /^Buenos Aires/ })).toBeFocused();
   for (let i = 0; i < 11; i++) await page.keyboard.press("Tab");
 
-  const tokyo = page.getByRole("button", { name: /^Tokyo/ });
+  const tokyo = rowOf(page, "Tokyo");
   await expect(tokyo).toBeFocused();
   await expect(tokyo).toBeInViewport({ ratio: 1 });
   expect(await tokyo.evaluate((button) => getComputedStyle(button).outlineStyle)).toBe("solid");
   await page.keyboard.press("Enter");
   await expect(page.getByRole("heading", { name: "Tokyo" })).toBeInViewport();
+
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("heading", { name: "Tokyo" })).toHaveCount(0);
+  await expect(tokyo).toBeFocused();
 });
 
 test("keeps the atlas between visits and adds the samples only once", async ({ page }) => {
@@ -112,9 +115,13 @@ test("scrolls the list but never the page, however many cities there are", async
   await page.reload();
   await expect(page.getByRole("listitem")).toHaveCount(52);
 
-  await page.keyboard.press("End");
-  await page.getByRole("button", { name: /^Tokyo/ }).scrollIntoViewIfNeeded();
-  await expect(page.getByRole("button", { name: /^Tokyo/ })).toBeInViewport({ ratio: 1 });
+  const list = (await page.getByRole("list").locator("..").boundingBox()) as { x: number; y: number; height: number };
+  expect(list.height).toBeGreaterThan(200);
+  await expect(rowOf(page, "Tokyo")).not.toBeInViewport();
+  await page.mouse.move(list.x + 40, list.y + 40);
+  await page.mouse.wheel(0, 5000);
+  await expect(rowOf(page, "Tokyo")).toBeInViewport({ ratio: 1 });
+  expect(await page.locator("main").evaluate((main) => main.scrollTop)).toBe(0);
   const { content, shown, offset } = await page.evaluate(() => ({
     content: document.documentElement.scrollHeight,
     shown: document.documentElement.clientHeight,
@@ -131,10 +138,11 @@ test("opens every city at the top of its record", async ({ page }) => {
   await page.reload();
 
   const details = page.getByRole("region", { name: "Selected city" });
-  await page.getByRole("button", { name: /^Mumbai/ }).click();
+  await choose(page, "Mumbai");
   await details.evaluate((panel) => panel.scrollTo(0, panel.scrollHeight));
   await expect(page.getByRole("heading", { name: "Mumbai" })).not.toBeInViewport();
-  await page.getByRole("button", { name: /^Seoul/ }).click();
+  await expect(page.getByRole("button", { name: "Close" })).toBeInViewport({ ratio: 1 });
+  await choose(page, "Seoul");
   await expect(page.getByRole("heading", { name: "Seoul" })).toBeInViewport({ ratio: 1 });
 });
 
@@ -144,8 +152,7 @@ test("tells screen readers which city was chosen", async ({ page }) => {
   // They announce a change to an element they already know, so it has to be the same one throughout.
   const announcer = await page.getByRole("status").last().elementHandle();
   for (const name of ["Cairo", "Paris"]) {
-    await page.getByRole("button", { name: new RegExp(`^${name}`) }).click();
-    await expect(page.getByRole("heading", { name })).toBeVisible();
+    await choose(page, name);
     expect(await announcer?.evaluate((element) => [element.isConnected, element.textContent])).toEqual([true, name]);
   }
 });
@@ -161,8 +168,7 @@ test("draws accented letters whole instead of assembling them from loose accents
   await devtools.send("DOM.enable");
   await devtools.send("CSS.enable");
   for (const name of names) {
-    await page.getByRole("button", { name }).click();
-    await expect(page.getByRole("heading", { name })).toBeVisible();
+    await choose(page, name);
     await page.evaluate(() => document.fonts.ready);
     const { root } = await devtools.send("DOM.getDocument");
     const { nodeId } = await devtools.send("DOM.querySelector", { nodeId: root.nodeId, selector: "h2" });
@@ -176,16 +182,16 @@ test("draws accented letters whole instead of assembling them from loose accents
   }
 });
 
-test("never breaks a city's name in the middle of a word", async ({ page }) => {
+test("never breaks a city's name in the middle of a word", async ({ page, isMobile }) => {
   await page.goto("./");
   await expect(page.getByText(summary)).toBeVisible();
   const names = ["Thiruvananthapuram", "Mönchengladbach", "Novomoskovsk", "Sri Jayawardenepura Kotte"];
   await withDatabase(page, { cities: names.map((name, n) => aCity(`Q${9000 + n}`, name)) });
   await page.reload();
   for (const name of names) {
-    await page.getByRole("button", { name }).click();
+    await choose(page, name);
     const heading = page.getByRole("heading", { name });
-    for (const width of [320, 390, 768, 1024, 1440, 2560]) {
+    for (const width of isMobile ? [320, 390] : [768, 1024, 1440, 2560]) {
       await page.setViewportSize({ width, height: 900 });
       expect(await heading.evaluate(brokenWords), `at ${width}px`).toEqual([]);
     }
@@ -214,8 +220,9 @@ function brokenWords(element: Element): string[] {
   });
 }
 
-test("still shows the chosen row in a very short window", async ({ page }) => {
+test("shows both the city and its row in a very short window", async ({ page }) => {
   for (const [width, height] of [
+    [320, 256],
     [360, 197],
     [844, 390],
     [720, 395],
@@ -223,10 +230,10 @@ test("still shows the chosen row in a very short window", async ({ page }) => {
     await page.setViewportSize({ width, height });
     await page.goto("./");
     await expect(page.getByText(summary)).toBeVisible();
-    const row = page.getByRole("button", { name: /^New York/ });
-    await row.click();
+    await choose(page, "New York");
     await expect(page.getByRole("heading", { name: "New York" })).toBeInViewport();
-    await expect(row).toBeInViewport({ ratio: 1 });
+    await page.keyboard.press("Escape");
+    await expect(rowOf(page, "New York")).toBeInViewport({ ratio: 1 });
   }
 });
 

@@ -13,9 +13,11 @@ export type AtlasState = {
   /** Empty until storage has opened. Check `storage` before reading that as "nothing recorded yet". */
   atlas: Atlas;
   unreadable: number;
-  selectedId: CityId | null;
+  /** A new object for every choice, so that choosing the same city again brings the globe back to it. */
+  selection: { cityId: CityId } | null;
   open: () => Promise<void>;
-  select: (id: CityId) => void;
+  select: (cityId: CityId) => void;
+  deselect: () => void;
 };
 
 export const useAtlas = create<AtlasState>()((set) => {
@@ -36,11 +38,12 @@ export const useAtlas = create<AtlasState>()((set) => {
     storage: "opening",
     atlas: { cities: [], visits: [], trips: [], wishes: [] },
     unreadable: 0,
-    selectedId: null,
+    selection: null,
     open: () => {
       opening ??= openOnce();
       return opening;
     },
-    select: (selectedId) => set({ selectedId }),
+    select: (cityId) => set({ selection: { cityId } }),
+    deselect: () => set({ selection: null }),
   };
 });

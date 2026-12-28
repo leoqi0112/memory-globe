@@ -10,10 +10,12 @@ type Props = {
   onSelect: (id: CityId) => void;
 };
 
+export const rowId = (id: CityId) => `row-${id}`;
+
 export function CityIndex({ entries, selectedId, onSelect }: Props) {
   const list = useRef<HTMLUListElement>(null);
 
-  // On a phone, the panel that opens for a chosen city can cover its row.
+  // A city can also be chosen on the globe, while its row is out of sight.
   useEffect(() => {
     if (selectedId) list.current?.querySelector("[aria-current]")?.scrollIntoView({ block: "nearest" });
   }, [selectedId]);
@@ -24,9 +26,10 @@ export function CityIndex({ entries, selectedId, onSelect }: Props) {
         <li key={city.id} className="border-line border-b">
           <button
             type="button"
+            id={rowId(city.id)}
             aria-current={city.id === selectedId ? "true" : undefined}
             onClick={() => onSelect(city.id)}
-            className="grid w-full cursor-pointer grid-cols-[auto_minmax(min(7rem,50%),1fr)_auto] items-center gap-x-3 px-5 py-2.5 text-left transition-colors hover:bg-raised focus-visible:outline-2 focus-visible:outline-paper focus-visible:-outline-offset-2 aria-[current]:bg-raised aria-[current]:shadow-[inset_2px_0_0_var(--color-paper)] lg:px-3"
+            className="grid w-full cursor-pointer grid-cols-[auto_minmax(min(7rem,50%),1fr)_auto] items-center gap-x-3 px-5 py-2.5 text-left transition-colors hover:bg-raised focus-visible:outline-2 focus-visible:outline-paper focus-visible:-outline-offset-2 aria-[current]:bg-raised aria-[current]:shadow-[inset_2px_0_0_var(--color-paper)] lg:px-3 forced-colors:aria-[current]:outline-2 forced-colors:aria-[current]:-outline-offset-2"
           >
             <StatusMark visited={visits.length > 0} wished={wished} />
             <span className="flex min-w-0 flex-wrap items-baseline gap-x-2.5">
