@@ -73,7 +73,7 @@ function Notice({ storage, missing }: { storage: AtlasState["storage"]; missing:
   ].filter((message) => message !== false);
 
   return messages.map((message) => (
-    <p key={message} role="alert" className="mt-3 border-visited border-l-2 pl-3 text-[0.8125rem] text-paper leading-5">
+    <p key={message} role="alert" className="mt-3 border-notice border-l-2 pl-3 text-[0.8125rem] text-paper leading-5">
       {message}
     </p>
   ));

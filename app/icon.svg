@@ -6,5 +6,5 @@
     <ellipse cx="16" cy="16" rx="4.25" ry="10" />
     <path d="M6 16h20" />
   </g>
-  <circle cx="21" cy="11" r="3.25" fill="#e8c27a" stroke="#0c0c0d" stroke-width="1.5" />
+  <circle cx="21" cy="11" r="3.25" fill="#5b9df9" stroke="#0c0c0d" stroke-width="1.5" />
 </svg>
