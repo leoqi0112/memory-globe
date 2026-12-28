@@ -5,7 +5,7 @@ import "./globals.css";
 export const metadata: Metadata = {
   title: "Memory Globe",
   description: "An atlas of where you have been and where you want to go.",
-  // The published site is one person's atlas, so ask search engines not to list it.
+  // Ask search engines not to list the published site.
   robots: { index: false },
 };
 

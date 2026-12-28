@@ -72,6 +72,10 @@ export function countWithoutCity(atlas: Atlas, index: CityEntry[]): number {
   return [...atlas.visits, ...atlas.wishes].filter(({ cityId }) => !known.has(cityId)).length;
 }
 
-export function hasSamples(atlas: Atlas): boolean {
-  return [...atlas.visits, ...atlas.trips, ...atlas.wishes].some((record) => record.origin === "sample");
+/** How much of the atlas is invented, so that nobody takes the samples for someone's real travels. */
+export function shareOfSamples({ visits, trips, wishes }: Atlas): "none" | "some" | "all" {
+  const records = [...visits, ...trips, ...wishes];
+  const samples = records.filter((record) => record.origin === "sample").length;
+  if (samples === 0) return "none";
+  return samples === records.length ? "all" : "some";
 }

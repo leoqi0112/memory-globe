@@ -1,7 +1,7 @@
 import { describe, expect, it, test } from "vitest";
 import { CURATED_CITIES } from "@/data/cities";
 import { SAMPLE_ATLAS } from "@/data/samples";
-import { type Atlas, buildIndex, countWithoutCity, hasSamples, Wish } from "@/domain/atlas";
+import { type Atlas, buildIndex, countWithoutCity, shareOfSamples, Wish } from "@/domain/atlas";
 import { City, formatCoordinates } from "@/domain/city";
 import { CityId, newId, VisitId } from "@/domain/ids";
 import { findStop, Trip } from "@/domain/trip";
@@ -175,8 +175,10 @@ describe("the data that ships with the app", () => {
       expect(records.length).toBeGreaterThan(0);
       for (const record of records) expect(schema.parse(record).origin).toBe("sample");
     }
-    expect(hasSamples(SAMPLE_ATLAS)).toBe(true);
-    expect(hasSamples(EMPTY)).toBe(false);
+    expect(shareOfSamples(SAMPLE_ATLAS)).toBe("all");
+    expect(shareOfSamples({ ...SAMPLE_ATLAS, visits: [...SAMPLE_ATLAS.visits, aVisit()] })).toBe("some");
+    expect(shareOfSamples({ ...EMPTY, visits: [aVisit()] })).toBe("none");
+    expect(shareOfSamples(EMPTY)).toBe("none");
   });
 
   it("only refers to curated cities, and links each trip visit to a real stop within the trip's dates", () => {

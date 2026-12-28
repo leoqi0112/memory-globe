@@ -1,6 +1,6 @@
 # Memory Globe
 
-An atlas of where you have been and where you want to go. Your journal stays in the browser you write it in.
+An atlas of where you have been and where you want to go. It keeps everything in your own browser and sends nothing away.
 
 So far it lists twelve cities with sample travels. The globe, search and journal are still to come.
 
@@ -22,8 +22,9 @@ browser tests, and start it again afterwards: both replace the files it is servi
 ## See it on the web
 
 Every push to `main` is checked, built and published at https://leoqi0112.github.io/memory-globe/ by
-`.github/workflows/pages.yml`. Anyone can open the site, but each browser keeps its own journal: what you write on your
-phone does not appear on your computer, or to anyone else.
+`.github/workflows/pages.yml`. Anyone can open the site, but what they record stays in their own browser. That also means
+your phone and your computer each have their own atlas. Browsers store data per address, so other sites published from the
+same GitHub account can read what is stored here.
 
 GitHub Pages only serves files. Anything that needs a server, as live AI requests will, works only in the app on your own
 computer.

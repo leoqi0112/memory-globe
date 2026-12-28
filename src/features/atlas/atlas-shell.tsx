@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo } from "react";
 import { CURATED_CITIES } from "@/data/cities";
-import { buildIndex, type CityEntry, countWithoutCity, hasSamples } from "@/domain/atlas";
+import { type Atlas, buildIndex, type CityEntry, countWithoutCity, shareOfSamples } from "@/domain/atlas";
 import { type AtlasState, useAtlas } from "./atlas-store";
 import { CityIndex } from "./city-index";
 import { CityPlate } from "./city-plate";
@@ -22,7 +22,7 @@ export function AtlasShell() {
         <header className="px-5 pt-6 pb-5 lg:px-3 lg:pt-0 lg:pb-7">
           <h1 className="font-serif text-[1.375rem] leading-tight">Memory Globe</h1>
           <p className="mt-1.5 min-h-5 text-[0.8125rem] text-muted leading-5" role="status">
-            {storage === "saved" || storage === "temporary" ? summarise(entries, hasSamples(atlas)) : null}
+            {storage === "saved" || storage === "temporary" ? summarise(entries, atlas) : null}
           </p>
           <Notice storage={storage} missing={unreadable + countWithoutCity(atlas, entries)} />
         </header>
@@ -54,11 +54,13 @@ export function AtlasShell() {
   );
 }
 
-function summarise(entries: CityEntry[], includesSamples: boolean): string {
+const SAMPLE_NOTE = { none: "", some: ", including sample travels", all: ", all invented samples" };
+
+function summarise(entries: CityEntry[], atlas: Atlas): string {
   const visited = entries.filter(({ visits }) => visits.length > 0).length;
   const wished = entries.filter((entry) => entry.wished).length;
   if (visited + wished === 0) return "No cities visited or on the wishlist yet";
-  return `${visited} visited, ${wished} on the wishlist${includesSamples ? ", including sample travels" : ""}`;
+  return `${visited} visited, ${wished} on the wishlist${SAMPLE_NOTE[shareOfSamples(atlas)]}`;
 }
 
 function Notice({ storage, missing }: { storage: AtlasState["storage"]; missing: number }) {

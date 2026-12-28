@@ -1,7 +1,7 @@
 import { AxeBuilder } from "@axe-core/playwright";
 import { expect, test, withDatabase } from "./fixtures";
 
-const summary = "7 visited, 4 on the wishlist, including sample travels";
+const summary = "7 visited, 4 on the wishlist, all invented samples";
 
 const aVisit = (id: string, cityId: string, change: Record<string, unknown> = {}) => ({
   ...{ id: `visit-${id}`, cityId, stopId: null, start: "2025-01-01", end: null, rating: 3 },
@@ -100,7 +100,7 @@ test("mentions entries it cannot show, and leaves them in place", async ({ page 
   await withDatabase(page, { visits: [{ id: "visit-damaged" }, aVisit("nowhere", "Q404")] });
   await page.reload();
   await expect(page.getByText("2 saved entries could not be shown. Nothing was deleted.")).toBeVisible();
-  await expect(page.getByText(summary)).toBeVisible();
+  await expect(page.getByText("7 visited, 4 on the wishlist, including sample travels")).toBeVisible();
   expect(await withDatabase(page)).toMatchObject({ visits: 10 });
 });
 
