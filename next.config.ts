@@ -1,11 +1,13 @@
 import type { NextConfig } from "next";
 
-const nextConfig: NextConfig = {
+const shared: NextConfig = {
   // Without these two, `next dev` writes an AGENTS.md into the project.
   agentRules: false,
   experimental: { agentUpgrade: false },
   devIndicators: false,
+};
 
+const onThisComputer: NextConfig = {
   // Browsers store data per address, so localhost and 127.0.0.1 would hold two separate journals. Send everyone to one.
   // The port matches the one in package.json.
   redirects: async () => [
@@ -17,5 +19,13 @@ const nextConfig: NextConfig = {
     },
   ],
 };
+
+/** Set by the workflow that publishes the site: the folder GitHub Pages serves it from, such as "/memory-globe". */
+const pagesBasePath = process.env.PAGES_BASE_PATH;
+
+// GitHub Pages has no server for the app to run on, so there it is exported as a folder of files.
+const onGitHubPages: NextConfig = { output: "export", basePath: pagesBasePath };
+
+const nextConfig: NextConfig = { ...shared, ...(pagesBasePath === undefined ? onThisComputer : onGitHubPages) };
 
 export default nextConfig;

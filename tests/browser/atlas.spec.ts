@@ -16,7 +16,7 @@ const aCity = (id: string, name: string) => ({
 });
 
 test("lists the 12 cities with what has been recorded about each", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("./");
   await expect(page.getByText(summary)).toBeVisible();
   await expect(page.getByRole("listitem")).toHaveCount(12);
   await expect(page.getByRole("button", { name: "Istanbul Türkiye Visited 2024" })).toBeVisible();
@@ -27,7 +27,7 @@ test("lists the 12 cities with what has been recorded about each", async ({ page
 });
 
 test("shows a chosen city and its record", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("./");
   await expect(page.getByText(summary)).toBeVisible();
 
   const istanbul = page.getByRole("button", { name: /^Istanbul/ });
@@ -48,7 +48,7 @@ test("shows a chosen city and its record", async ({ page }) => {
 });
 
 test("keeps the chosen city's row in view when its details open", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("./");
   await expect(page.getByText(summary)).toBeVisible();
   for (const name of [/^New York/, /^Paris/, /^Cairo/, /^Sydney/]) {
     const row = page.getByRole("button", { name });
@@ -59,7 +59,7 @@ test("keeps the chosen city's row in view when its details open", async ({ page 
 });
 
 test("works from the keyboard alone", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("./");
   await expect(page.getByText(summary)).toBeVisible();
   await page.keyboard.press("Tab");
   await expect(page.getByRole("button", { name: /^Buenos Aires/ })).toBeFocused();
@@ -74,7 +74,7 @@ test("works from the keyboard alone", async ({ page }) => {
 });
 
 test("keeps the atlas between visits and adds the samples only once", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("./");
   await expect(page.getByText(summary)).toBeVisible();
   const first = await withDatabase(page);
   expect(first).toEqual({ cities: 0, settings: 1, trips: 2, visits: 8, wishes: 4 });
@@ -85,7 +85,7 @@ test("keeps the atlas between visits and adds the samples only once", async ({ p
 });
 
 test("puts a visit on 1 January in the right year, west of Greenwich", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("./");
   await expect(page.getByText(summary)).toBeVisible();
   await withDatabase(page, { visits: [aVisit("mine", "Q1156")] });
   await page.reload();
@@ -95,7 +95,7 @@ test("puts a visit on 1 January in the right year, west of Greenwich", async ({ 
 });
 
 test("mentions entries it cannot show, and leaves them in place", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("./");
   await expect(page.getByText(summary)).toBeVisible();
   await withDatabase(page, { visits: [{ id: "visit-damaged" }, aVisit("nowhere", "Q404")] });
   await page.reload();
@@ -105,7 +105,7 @@ test("mentions entries it cannot show, and leaves them in place", async ({ page 
 });
 
 test("scrolls the list but never the page, however many cities there are", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("./");
   await expect(page.getByText(summary)).toBeVisible();
   const added = Array.from({ length: 40 }, (_, n) => aCity(`Q${9000 + n}`, `Somewhere ${n}`));
   await withDatabase(page, { cities: added, visits: added.map(({ id }) => aVisit(id, id)) });
@@ -124,7 +124,7 @@ test("scrolls the list but never the page, however many cities there are", async
 });
 
 test("opens every city at the top of its record", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("./");
   await expect(page.getByText(summary)).toBeVisible();
   const note = "A long day, written down in full. ".repeat(60);
   await withDatabase(page, { visits: [aVisit("1", "Q1156", { note }), aVisit("2", "Q8684", { note })] });
@@ -139,7 +139,7 @@ test("opens every city at the top of its record", async ({ page }) => {
 });
 
 test("tells screen readers which city was chosen", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("./");
   await expect(page.getByText(summary)).toBeVisible();
   // They announce a change to an element they already know, so it has to be the same one throughout.
   const announcer = await page.getByRole("status").last().elementHandle();
@@ -151,7 +151,7 @@ test("tells screen readers which city was chosen", async ({ page }) => {
 });
 
 test("draws accented letters whole instead of assembling them from loose accents", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("./");
   await expect(page.getByText(summary)).toBeVisible();
   const names = ["Świętochłowice", "Źródła", "Ōtsu", "Rīga", "Vĩnh Long", "Đà Nẵng", "Iğdır"];
   await withDatabase(page, { cities: names.map((name, n) => aCity(`Q${9000 + n}`, name)) });
@@ -177,7 +177,7 @@ test("draws accented letters whole instead of assembling them from loose accents
 });
 
 test("never breaks a city's name in the middle of a word", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("./");
   await expect(page.getByText(summary)).toBeVisible();
   const names = ["Thiruvananthapuram", "Mönchengladbach", "Novomoskovsk", "Sri Jayawardenepura Kotte"];
   await withDatabase(page, { cities: names.map((name, n) => aCity(`Q${9000 + n}`, name)) });
@@ -208,7 +208,7 @@ test("still shows the chosen row in a very short window", async ({ page }) => {
     [720, 395],
   ] as const) {
     await page.setViewportSize({ width, height });
-    await page.goto("/");
+    await page.goto("./");
     await expect(page.getByText(summary)).toBeVisible();
     const row = page.getByRole("button", { name: /^New York/ });
     await row.click();
@@ -226,7 +226,7 @@ test.describe("when the browser's storage cannot be opened", () => {
         throw new DOMException("Access denied", "SecurityError");
       };
     });
-    await page.goto("/");
+    await page.goto("./");
     await expect(
       page.getByText(/^This browser's storage could not be opened, so nothing you do here will be saved\./),
     ).toBeVisible();
@@ -239,7 +239,7 @@ test.describe("when a newer version of the app saved the atlas", () => {
   test.use({ expectedConsole: [/^warning: This atlas was saved by a newer version/] });
 
   test("lets go of the database, then leaves it alone and explains", async ({ page }) => {
-    await page.goto("/");
+    await page.goto("./");
     await expect(page.getByText(summary)).toBeVisible();
     await page.evaluate(
       () =>
@@ -261,7 +261,7 @@ test.describe("when a newer version of the app saved the atlas", () => {
 });
 
 test("has no accessibility violations, before and after choosing a city", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("./");
   await expect(page.getByText(summary)).toBeVisible();
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
   await page.getByRole("button", { name: /^New York/ }).click();
@@ -272,7 +272,7 @@ test("has no accessibility violations, before and after choosing a city", async 
 test("never scrolls sideways, down to the narrowest phones", async ({ page }) => {
   for (const width of [320, 375, 768, 1023, 1024, 1280]) {
     await page.setViewportSize({ width, height: 700 });
-    await page.goto("/");
+    await page.goto("./");
     await expect(page.getByText(summary)).toBeVisible();
     await page.getByRole("button", { name: /^New York/ }).click();
     const content = await page.evaluate(() => document.documentElement.scrollWidth);
@@ -284,12 +284,13 @@ test.describe("without JavaScript", () => {
   test.use({ javaScriptEnabled: false });
 
   test("the list of cities is already in the page", async ({ page }) => {
-    await page.goto("/");
+    await page.goto("./");
     await expect(page.getByRole("listitem")).toHaveCount(12);
   });
 });
 
-test("localhost leads to the one address that holds the journal", async ({ request }) => {
+test("localhost leads to the one address that holds the journal", async ({ request, baseURL }) => {
+  test.skip(new URL(baseURL as string).pathname !== "/", "the published site has no server that could redirect");
   const response = await request.get("/?from=bookmark", { headers: { host: "localhost:3000" }, maxRedirects: 0 });
   expect(response.status()).toBe(307);
   expect(new URL(response.headers().location ?? "").href).toBe("http://127.0.0.1:3000/?from=bookmark");

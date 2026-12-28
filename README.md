@@ -1,7 +1,6 @@
 # Memory Globe
 
-An atlas of where you have been and where you want to go. It runs on your own computer, and your journal stays in your
-browser.
+An atlas of where you have been and where you want to go. Your journal stays in the browser you write it in.
 
 So far it lists twelve cities with sample travels. The globe, search and journal are still to come.
 
@@ -20,6 +19,15 @@ the app refuses to start rather than move to another port.
 For everyday use, `npm run build` followed by `npm run start` is faster. Stop the app before you build it or run the
 browser tests, and start it again afterwards: both replace the files it is serving.
 
+## See it on the web
+
+Every push to `main` is checked, built and published at https://leoqi0112.github.io/memory-globe/ by
+`.github/workflows/pages.yml`. Anyone can open the site, but each browser keeps its own journal: what you write on your
+phone does not appear on your computer, or to anyone else.
+
+GitHub Pages only serves files. Anything that needs a server, as live AI requests will, works only in the app on your own
+computer.
+
 ## Check it
 
 ```sh
@@ -27,6 +35,8 @@ npm run typecheck
 npm run lint
 npm run test           # rules and storage
 npm run test:browser   # builds the app, then tests it in Chrome at desktop and phone size
+
+BASE_URL=https://leoqi0112.github.io/memory-globe/ npm run test:browser   # tests the published site
 ```
 
 ## Find your way around

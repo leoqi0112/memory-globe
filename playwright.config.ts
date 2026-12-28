@@ -1,11 +1,11 @@
 import { defineConfig, devices } from "@playwright/test";
 
 /**
- * By default this builds the app and tests the result. Set BASE_URL to test a server that is already running, such as
- * the development server, which reports some problems that a production build does not.
+ * By default this builds the app and tests the result. Set BASE_URL to test one that is already running, ending with a
+ * slash: the development server, which reports some problems that a production build does not, or the published site.
  */
 const running = process.env.BASE_URL;
-const baseURL = running ?? "http://127.0.0.1:3100";
+const baseURL = running ?? "http://127.0.0.1:3100/";
 
 export default defineConfig({
   testDir: "tests/browser",

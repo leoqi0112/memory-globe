@@ -1,6 +1,6 @@
 import { test as base, expect, type Page } from "@playwright/test";
 
-/** Every test fails on any console message it did not expect, and on any request to another machine. */
+/** Every test fails on any console message it did not expect, and on any request outside the app's own address. */
 export const test = base.extend<{ expectedConsole: RegExp[]; watch: undefined }>({
   expectedConsole: [[], { option: true }],
   watch: [
@@ -16,7 +16,8 @@ export const test = base.extend<{ expectedConsole: RegExp[]; watch: undefined }>
       page.on("pageerror", (error) => report(`uncaught: ${error.message}`));
       page.on("request", (request) => {
         const url = new URL(request.url());
-        if (url.protocol.startsWith("http") && url.origin !== baseURL) report(`request to ${url.origin}`);
+        const isOurs = url.href.startsWith(baseURL as string);
+        if (url.protocol.startsWith("http") && !isOurs) report(`request to ${url.href}`);
       });
       await use(undefined);
       expect(problems).toEqual([]);
