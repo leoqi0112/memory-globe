@@ -1,42 +1,61 @@
 @import "tailwindcss";
-@import "./newsreader.css";
-@import "@fontsource-variable/hanken-grotesk";
+@import "./fonts.css";
 
 @theme static {
-  /* These are the only colours in the app. */
+  /* These are the only colours in the app. Outlines and text share one ink, as on a painted animation cel. */
   --color-*: initial;
-  --color-ink: #0c0c0d;
-  --color-raised: #171716;
-  --color-line: #2a2a28;
-  --color-paper: #ece8df;
-  --color-muted: #a5a198;
-  --color-faint: #857f75;
-  --color-visited: #5b9df9;
-  --color-wished: #8fb7c9;
-  --color-notice: #e8c27a;
+  --color-ink: #1b2a5c;
+  --color-muted: #4a5a8c;
+  --color-paper: #ffffff;
+  --color-raised: #e3f3ff;
+  --color-line: #d3e6f8;
+  --color-picked: #ffe27a;
+  --color-visited: #2f66ff;
+  --color-wished: #ffc62e;
+  --color-notice: #ff6b57;
 
-  --color-sea: #101011;
-  --color-land: #262624;
-  --color-coast: #716e66;
-  --color-grid: #1b1b1b;
-  --color-shade: rgb(12 12 13 / 0.3);
+  --color-sky: #3ea5f8;
+  --color-bright-sky: #8fd4fb;
+  --color-haze: #ffeaf1;
+  --color-cloud: #ffffff;
+  --color-cloud-shade: #bcd6f8;
+  --color-far-cloud: #e2f3fe;
+  --color-far-cloud-shade: #c3e2fa;
 
-  --font-serif: "Newsreader", Georgia, serif;
-  --font-sans: "Hanken Grotesk Variable", system-ui, sans-serif;
+  --color-sea: #1fa7d8;
+  --color-shallows: #5fd0ea;
+  --color-land: #8ed86f;
+  --color-beach: #ffeeb0;
+  --color-ice: #f4fbff;
+  --color-sea-shade: #1682c4;
+  --color-shade: #a0bbf0;
+
+  --font-sans: "MPlus Rounded", ui-rounded, system-ui, sans-serif;
+
+  /* Goes a little too far and settles back. */
+  --ease-pop: cubic-bezier(0.3, 1.4, 0.5, 1);
+}
+
+/* A phone held sideways: too short for a sheet below the globe, so the list stands beside it. */
+@custom-variant sideways {
+  @media (width < 64rem) and (height < 32rem) and (orientation: landscape) {
+    @slot;
+  }
 }
 
 @layer base {
   html {
-    background: var(--color-ink);
-    color: var(--color-paper);
-    color-scheme: dark;
+    background: var(--color-sky);
+    color: var(--color-ink);
+    color-scheme: light;
+    font-weight: 500;
     scrollbar-color: var(--color-line) transparent;
     -webkit-font-smoothing: antialiased;
   }
 
   ::selection {
     background: var(--color-visited);
-    color: var(--color-ink);
+    color: var(--color-paper);
   }
 
   .maplibregl-canvas:focus-visible {
@@ -44,14 +63,14 @@
   }
 
   main:has(.maplibregl-canvas:focus-visible) .globe-space {
-    outline: 2px solid var(--color-paper);
-    outline-offset: -4px;
+    outline: 3px solid var(--color-ink);
+    outline-offset: -6px;
   }
 }
 
 /* Softens the bottom edge of a scrolling list, to hint that it continues. The padding keeps the last row clear of it. */
 @utility fade-end {
-  --fade: min(2.5rem, 12dvh);
+  --fade: min(2rem, 12dvh);
   padding-bottom: var(--fade);
   scroll-padding-bottom: var(--fade);
   mask-image: linear-gradient(to top, transparent, black var(--fade));
@@ -65,14 +84,13 @@
   display: grid;
   grid-template: "header" auto "space" minmax(0, 1fr) "sheet" fit-content(46dvh) / minmax(0, 1fr);
 
-  /* A phone held sideways. */
-  @media (orientation: landscape) and (height < 32rem) {
+  @variant sideways {
     grid-template: "header space" auto "sheet space" minmax(0, 1fr) / 19rem minmax(0, 1fr);
   }
 
   @media (width >= 64rem) {
     grid-template:
       "header space panel" auto
-      "sheet space panel" minmax(0, 1fr) / clamp(19rem, 28vw, 25rem) minmax(0, 1fr) auto;
+      "sheet space panel" minmax(0, 1fr) / clamp(20rem, 29vw, 26.5rem) minmax(0, 1fr) auto;
   }
 }

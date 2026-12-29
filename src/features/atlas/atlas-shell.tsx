@@ -35,29 +35,33 @@ export function AtlasShell() {
       // Clipped rather than hidden, so that not even moving the focus can push the page out of place.
       className="atlas-layout relative isolate h-dvh overflow-clip"
     >
-      {/* Keeps the text readable when the globe is so close that it passes underneath. */}
-      <div className="pointer-events-none -z-10 -mb-10 bg-linear-to-b from-ink via-60% via-ink/85 to-transparent [grid-area:header] lg:-mr-24 lg:mb-0 lg:bg-linear-to-r lg:from-ink lg:via-75% lg:via-ink/95 lg:[grid-area:1/1/-1/2] max-lg:[@media(orientation:landscape)_and_(height<32rem)]:bg-ink" />
+      {/* On a phone the globe can come so close that it passes underneath the title. The haze keeps that readable. */}
+      <div className="pointer-events-none -z-10 -mb-10 bg-linear-to-b from-sky via-60% via-sky/85 to-transparent [grid-area:header] lg:hidden sideways:[grid-area:1/1/-1/2] sideways:mb-0 sideways:border-ink sideways:border-r-2 sideways:bg-none sideways:bg-paper" />
 
-      <header className="pointer-events-none px-5 pt-5 pb-4 [grid-area:header] lg:px-9 lg:pt-9 lg:pb-6">
-        <h1 className="font-serif text-[1.375rem] leading-tight">Memory Globe</h1>
-        <p className="mt-1.5 min-h-5 text-[0.8125rem] text-muted leading-5" role="status">
-          {storage === "opening" && "Opening your atlas"}
-          {(storage === "saved" || storage === "temporary") && summarise(entries, atlas)}
-        </p>
-        <noscript>
-          <style>{"header [role=status] { display: none }"}</style>
-          <p className="mt-3 text-[0.8125rem] leading-5">
-            Memory Globe needs JavaScript. Without it, only this list appears.
+      {/* One card on a wide screen. On a phone the title lies above the globe and the list below it. */}
+      <div className="contents lg:m-6 lg:mr-0 lg:flex lg:max-h-[calc(100%-3rem)] lg:flex-col lg:self-start lg:overflow-clip lg:rounded-3xl lg:border-2 lg:border-ink lg:bg-paper lg:[grid-area:1/1/-1/2]">
+        <header className="pointer-events-none px-5 pt-5 pb-4 [grid-area:header] lg:px-5 lg:pt-5 lg:pb-3">
+          <h1 className="font-extrabold text-[1.625rem] leading-tight tracking-[-0.01em]">Memory Globe</h1>
+          <p className="mt-1 min-h-5 text-[0.8125rem] leading-5" role="status">
+            {storage === "opening" && "Opening your atlas"}
+            {(storage === "saved" || storage === "temporary") && summarise(entries, atlas)}
           </p>
-        </noscript>
-        <Notice storage={storage} missing={unreadable + countWithoutCity(atlas, entries)} />
-      </header>
+          <noscript>
+            <style>{"header [role=status] { display: none }"}</style>
+            <p className="mt-3 text-[0.8125rem] leading-5">
+              Memory Globe needs JavaScript. Without it, only this list appears.
+            </p>
+          </noscript>
+          <Notice storage={storage} missing={unreadable + countWithoutCity(atlas, entries)} />
+        </header>
 
-      <div
-        className={`flex max-h-full min-h-0 flex-col self-start bg-ink [grid-area:sheet] lg:bg-transparent lg:pl-6 ${selected ? "max-lg:hidden" : ""}`}
-      >
-        <div className="fade-end scroll-pt-1 overflow-y-auto overscroll-contain">
-          <CityIndex entries={entries} selectedId={selection?.cityId ?? null} onSelect={select} />
+        <div
+          data-part="list"
+          className={`-mx-[3px] flex max-h-full min-h-0 flex-col self-start rounded-t-3xl border-2 border-ink border-b-0 bg-paper [grid-area:sheet] lg:mx-0 lg:self-stretch lg:rounded-none lg:border-0 sideways:ml-0 sideways:mr-0.5 sideways:rounded-none sideways:border-0 ${selected ? "max-lg:hidden" : ""}`}
+        >
+          <div className="fade-end overflow-y-auto overscroll-contain px-2 pt-2 lg:pt-0">
+            <CityIndex entries={entries} selectedId={selection?.cityId ?? null} onSelect={select} />
+          </div>
         </div>
       </div>
 
@@ -92,7 +96,11 @@ function Notice({ storage, missing }: { storage: AtlasState["storage"]; missing:
   ].filter((message) => message !== false);
 
   return messages.map((message) => (
-    <p key={message} role="alert" className="mt-3 border-notice border-l-2 pl-3 text-[0.8125rem] text-paper leading-5">
+    <p
+      key={message}
+      role="alert"
+      className="mt-3 rounded-xl border-2 border-notice bg-paper px-3 py-2 text-[0.8125rem] leading-5"
+    >
       {message}
     </p>
   ));

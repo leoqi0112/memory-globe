@@ -3,7 +3,10 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import type { CityEntry } from "@/domain/atlas";
 import type { City } from "@/domain/city";
 import type { CityId } from "@/domain/ids";
+import { celLayer } from "./cel-layer";
 import { mapStyle } from "./map-style";
+import { drawPicture, PIXEL_RATIO } from "./marks";
+import { moveClouds } from "./sky";
 import { type Frame, facesCamera, outlineOf, radiusForOutline, radiusForZoom, sameFrame, zoomForRadius } from "./view";
 
 maplibregl.setWorkerUrl(new URL("maplibre-gl/dist/maplibre-gl-worker.mjs", import.meta.url).toString());
@@ -27,6 +30,7 @@ export type GlobeEvents = {
 };
 
 const START = { lng: -20, lat: 18 };
+const NAMES_FONT = '800 1em "MPlus Rounded"';
 const DEGREES_PER_SECOND = 2;
 /** How much of the free space the whole globe takes up. */
 const FILL = 0.9;
@@ -46,7 +50,7 @@ const STEPS: Record<string, [number, number]> = {
   ArrowDown: [0, 100],
 };
 
-export function createGlobe(container: HTMLElement, shade: HTMLElement, firstFrame: Frame, events: GlobeEvents): Globe {
+export function createGlobe(container: HTMLElement, sky: HTMLElement, firstFrame: Frame, events: GlobeEvents): Globe {
   let frame = firstFrame;
   let entries: CityEntry[] = [];
   /** The city that the camera shows or is flying to, and how large the globe is then. Null is the whole globe. */
@@ -54,10 +58,11 @@ export function createGlobe(container: HTMLElement, shade: HTMLElement, firstFra
   /** Whether a person has moved the globe themselves since then. */
   let moved = false;
 
-  const colours = getComputedStyle(container);
+  const theme = getComputedStyle(container);
+  const colour = (name: string) => theme.getPropertyValue(`--color-${name}`).trim();
   const map = new maplibregl.Map({
     container,
-    style: mapStyle((name) => colours.getPropertyValue(`--color-${name}`).trim()),
+    style: mapStyle(colour),
     ...viewFrom(START.lng),
     // North stays up and the globe upright.
     dragRotate: false,
@@ -111,8 +116,8 @@ export function createGlobe(container: HTMLElement, shade: HTMLElement, firstFra
     const shown = entries;
     // Names are drawn once and then kept, so their letters have to be there first. The markers do not wait for them.
     const letters = shown.map(({ city }) => city.name).join("");
-    if (!document.fonts.check("1em Newsreader", letters)) put(shown, false);
-    await document.fonts.load("1em Newsreader", letters).catch(() => []);
+    if (!document.fonts.check(NAMES_FONT, letters)) put(shown, false);
+    await document.fonts.load(NAMES_FONT, letters).catch(() => []);
     if (shown === entries) put(shown, true);
   }
 
@@ -133,10 +138,14 @@ export function createGlobe(container: HTMLElement, shade: HTMLElement, firstFra
     });
   }
 
-  map.on("style.load", () => void draw());
-  // The style asks for one image, a transparent square as large as a dot.
+  // This happens again when the browser gives the graphics back, and by then it has forgotten the layer.
+  map.on("style.load", () => {
+    map.addLayer(celLayer(whereabouts, colour), "specks");
+    void draw();
+  });
   map.setMissingStyleImageResolver((id) => {
-    map.addImage(id, { width: 12, height: 12, data: new Uint8Array(12 * 12 * 4) });
+    const picture = drawPicture(id, colour);
+    if (picture) map.addImage(id, picture, { pixelRatio: PIXEL_RATIO });
   });
   let isReady = false;
   map.once("load", () => {
@@ -237,14 +246,15 @@ export function createGlobe(container: HTMLElement, shade: HTMLElement, firstFra
     return radiusForZoom(map.getZoom(), map.getCenter().lat);
   }
 
-  /** Darkens the globe towards its edge, so that it looks round. */
-  function drawShade() {
+  function whereabouts() {
     const { x, y } = map.project(map.getCenter());
-    const edge = outlineOf(radiusNow(), frame.height);
-    shade.style.backgroundImage = `radial-gradient(circle at ${x}px ${y}px, transparent ${edge * 0.55}px, var(--color-shade) ${edge}px)`;
+    return { x, y, radius: outlineOf(radiusNow(), frame.height) };
   }
-  map.on("move", drawShade);
-  drawShade();
+
+  /** Seen from a camera that circles the globe, whatever lies behind it passes the other way. */
+  const moveSky = () => moveClouds(sky, 1 - (map.getCenter().lng - START.lng) / 360);
+  map.on("move", moveSky);
+  moveSky();
 
   // ---- Choosing on it
 

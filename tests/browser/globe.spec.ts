@@ -10,14 +10,15 @@ async function openAtlas(page: Page) {
 
 const overlays = (page: Page) => [
   page.locator("header"),
-  page.locator("main > div").filter({ has: page.locator("ul") }),
+  page.locator("[data-part=list]"),
   page.getByRole("region", { name: "Selected city" }),
 ];
 
 /**
- * To the browser, the globe is one picture, so the tests look at that picture. This finds the blue dots of the visited
- * cities, where the name next to each one is, and which one has the ring of the chosen city. It also counts the pixels in
- * the colours of the land, of its coast and of the wishlist rings.
+ * To the browser, the globe is one picture, so the tests look at that picture. This finds the dots of the visited
+ * cities in it, where the name next to each one is, and which one has the lines of the chosen city around it. It also
+ * finds the stars of the wishlist and counts the pixels of the land, the ice, the beaches, the coast, the islets and
+ * the shadow.
  */
 async function look(page: Page) {
   const png = await page.screenshot({ scale: "css", mask: overlays(page), maskColor: "#000000" });
@@ -27,53 +28,80 @@ async function look(page: Page) {
       image.src = data;
       await image.decode();
       const canvas = Object.assign(document.createElement("canvas"), { width: image.width, height: image.height });
-      const context = canvas.getContext("2d") as CanvasRenderingContext2D;
+      const context = canvas.getContext("2d", { willReadFrequently: true }) as CanvasRenderingContext2D;
       context.drawImage(image, 0, 0);
       const pixels = context.getImageData(0, 0, image.width, image.height).data;
-      const colourAt = (x: number, y: number) => pixels.subarray((y * image.width + x) * 4).subarray(0, 3);
 
-      const found: { x: number; y: number; size: number }[] = [];
-      const seen = { land: 0, coast: 0, rings: 0 };
-      for (let y = 0; y < image.height; y++)
-        for (let x = 0; x < image.width; x++) {
-          const [r = 0, g = 0, b = 0] = colourAt(x, y);
-          if (Math.abs(r - 38) < 5 && Math.abs(b - 36) < 5) seen.land++;
-          if (r > 75 && r < 125 && r - b >= 4 && r - b < 14) seen.coast++;
-          if (b > 90 && r / b > 0.6 && r / b < 0.8) seen.rings++;
-          if (b < 120 || b - r < 70 || b - g < 40) continue;
-          const near = found.find((dot) => Math.hypot(dot.x - x, dot.y - y) < 9);
-          if (!near) found.push({ x, y, size: 1 });
-          else {
-            near.size++;
-            near.x += (x - near.x) / near.size;
-            near.y += (y - near.y) / near.size;
+      const theme = getComputedStyle(document.documentElement);
+      const read = (name: string) => {
+        context.fillStyle = theme.getPropertyValue(`--color-${name}`);
+        context.fillRect(0, 0, 1, 1);
+        return [...context.getImageData(0, 0, 1, 1).data.subarray(0, 3)];
+      };
+      const [visited, wished, ink, paper] = [read("visited"), read("wished"), read("ink"), read("paper")] as const;
+      const [land, ice, beach, shade] = [read("land"), read("ice"), read("beach"), read("shade")] as const;
+      const [sea, shallows] = [read("sea"), read("shallows")] as const;
+      const shadow = land.map((value, i) => (value * (shade[i] as number)) / 255);
+
+      /** Whether a pixel has nearly this colour. The edges of everything are mixed with what lies next to them. */
+      const is = (colour: number[], x: number, y: number, tolerance = 40) => {
+        const start = (Math.round(y) * image.width + Math.round(x)) * 4;
+        return colour.every((value, i) => Math.abs((pixels[start + i] ?? 0) - value) < tolerance);
+      };
+
+      /** The middle of every spot of this colour that is no larger than a mark. */
+      const spotsOf = (colour: number[]) => {
+        const found: { x: number; y: number; size: number }[] = [];
+        for (let y = 0; y < image.height; y++)
+          for (let x = 0; x < image.width; x++) {
+            if (!is(colour, x, y)) continue;
+            const near = found.find((spot) => Math.hypot(spot.x - x, spot.y - y) < 9);
+            if (!near) found.push({ x, y, size: 1 });
+            else {
+              near.size++;
+              near.x += (x - near.x) / near.size;
+              near.y += (y - near.y) / near.size;
+            }
           }
+        return found.filter(({ size }) => size > 12);
+      };
+
+      const seen = { land: 0, ice: 0, beach: 0, coast: 0, islets: 0, shadow: 0 };
+      for (let y = 7; y < image.height - 7; y++)
+        for (let x = 7; x < image.width - 7; x++) {
+          if (is(land, x, y, 5)) seen.land++;
+          if (is(ice, x, y, 2)) seen.ice++;
+          if (is(beach, x, y, 12)) seen.beach++;
+          if (is(shadow, x, y, 5)) seen.shadow++;
+          // Something dark with sand on one side and shallows on the other.
+          const isDark = (pixels[(y * image.width + x) * 4 + 1] as number) < 150;
+          if (isDark && [3, -3].some((step) => is(beach, x + step, y) && is(shallows, x - step, y))) seen.coast++;
+          // Shallows by themselves in the open sea.
+          if (is(shallows, x, y, 12) && [7, -7].every((step) => is(sea, x + step, y, 12) && is(sea, x, y + step, 12)))
+            seen.islets++;
         }
-      const dots = found
-        .filter(({ size }) => size > 20)
-        .map((dot) => {
-          const brightFrom = (left: number) => {
-            let bright = 0;
-            for (let y = Math.round(dot.y) - 7; y < dot.y + 7; y++)
-              for (let x = Math.max(Math.round(left), 0); x < Math.min(left + 45, image.width); x++)
-                if (Math.min(...colourAt(x, y)) > 120) bright++;
-            return bright;
-          };
-          const [right, left] = [brightFrom(dot.x + 15), brightFrom(dot.x - 60)];
-          const ring = Array.from({ length: 24 }, (_, i) => (i * Math.PI) / 12).filter((angle) =>
-            [12, 13, 14].some((radius) => {
-              const [x, y] = [dot.x + radius * Math.cos(angle), dot.y + radius * Math.sin(angle)].map(Math.round);
-              return Math.min(...colourAt(x as number, y as number)) > 100;
-            }),
-          );
-          return {
-            x: dot.x,
-            y: dot.y,
-            name: Math.max(right, left) > 20 ? { x: dot.x + (right > left ? 36 : -36), y: dot.y } : null,
-            chosen: ring.length > 18,
-          };
-        });
-      return { dots, ...seen };
+
+      const dots = spotsOf(visited).map((dot) => {
+        /** Counts the pixels of letters: ink with white right beside it. */
+        const lettersFrom = (left: number) => {
+          let letters = 0;
+          for (let y = dot.y - 7; y < dot.y + 7; y++)
+            for (let x = left; x < left + 45; x++)
+              if (is(ink, x, y) && (is(paper, x - 2, y) || is(paper, x + 2, y))) letters++;
+          return letters;
+        };
+        const [right, left] = [lettersFrom(dot.x + 15), lettersFrom(dot.x - 60)];
+        const lines = Array.from({ length: 8 }, (_, i) => (i * Math.PI) / 4).filter((angle) =>
+          is(ink, dot.x + 19 * Math.cos(angle), dot.y + 19 * Math.sin(angle)),
+        );
+        return {
+          x: dot.x,
+          y: dot.y,
+          name: Math.max(right, left) > 40 ? { x: dot.x + (right > left ? 36 : -36), y: dot.y } : null,
+          chosen: lines.length > 6,
+        };
+      });
+      return { dots, stars: spotsOf(wished).length, ...seen };
     },
     `data:image/png;base64,${png.toString("base64")}`,
   );
@@ -89,9 +117,9 @@ async function middleOfFreeSpace(page: Page): Promise<Point> {
   );
   const sheet = list ?? panel;
   if (!header || !sheet) throw new Error("the page has no header or no list");
-  // Side by side on a wide screen, one above the other on a phone.
+  // Side by side on a wide screen, where a line two pixels wide follows the list, or one above the other on a phone.
   return sheet.width < window.width
-    ? { x: (sheet.x + sheet.width + (list && panel ? panel.x : window.width)) / 2, y: window.height / 2 }
+    ? { x: (sheet.x + sheet.width + 2 + (list && panel ? panel.x : window.width)) / 2, y: window.height / 2 }
     : { x: window.width / 2, y: (header.height + sheet.y) / 2 };
 }
 
@@ -137,12 +165,18 @@ test("marks the visited cities on the globe and names them", async ({ page }) =>
   await expect.poll(async () => (await dots(page)).filter(({ name }) => name).length).toBeGreaterThanOrEqual(4);
 });
 
-test("draws the land, its coast and a ring for each city on the wishlist", async ({ page }) => {
+test("draws land, ice, coasts and islets, the shadow, and a star for each city on the wishlist", async ({ page }) => {
   await openAtlas(page);
-  await expect.poll(async () => (await look(page)).rings).toBeGreaterThan(40);
-  const { land, coast } = await look(page);
-  expect(land).toBeGreaterThan(5000);
-  expect(coast).toBeGreaterThan(1000);
+  // New York and Buenos Aires. Mexico City lies so close to the edge that it only shows on a phone.
+  await expect.poll(async () => (await look(page)).stars).toBeGreaterThanOrEqual(2);
+  const { stars, land, ice, beach, coast, islets, shadow } = await look(page);
+  expect(stars).toBeLessThanOrEqual(3);
+  expect(land).toBeGreaterThan(10_000);
+  expect(ice).toBeGreaterThan(150);
+  expect(beach).toBeGreaterThan(400);
+  expect(coast).toBeGreaterThan(200);
+  expect(islets).toBeGreaterThan(50);
+  expect(shadow).toBeGreaterThan(2000);
 });
 
 test("brings a chosen city to the middle of the free space, also after the window has changed", async ({ page }) => {
@@ -295,18 +329,22 @@ test("cannot be zoomed out until the globe is lost", async ({ page }) => {
 
 test("stays as large as someone made it when the sea is clicked", async ({ page }) => {
   await openAtlas(page);
-  await expectStillness(page);
-  const before = await picture(page);
+  await expect.poll(async () => (await dots(page)).length).toBeGreaterThanOrEqual(5);
+  const before = await dots(page);
   const { x, y } = await middleOfFreeSpace(page);
   await page.mouse.move(x, y);
   // A single turn, because MapLibre reports the first one differently from those that follow.
   await page.mouse.wheel(0, -300);
-  await expect.poll(async () => before.equals(await picture(page))).toBe(false);
+  await expect.poll(async () => distance((await dots(page))[0] as Point, before[0] as Point)).toBeGreaterThan(8);
   await expectStillness(page);
-  const enlarged = await picture(page);
+  const enlarged = await dots(page);
+  expect(enlarged.length).toBeGreaterThan(1);
   await page.mouse.click(x, y);
   await expectStillness(page);
-  expect(enlarged.equals(await picture(page))).toBe(true);
+  // Not picture by picture: without a graphics card, the same view can come out a few pixels different.
+  const after = await dots(page);
+  expect(after).toHaveLength(enlarged.length);
+  for (const [i, dot] of after.entries()) expect(distance(dot, enlarged[i] as Point)).toBeLessThan(1);
 });
 
 test("is still seen whole when the window shrinks after someone has turned it", async ({ page, isMobile }) => {
@@ -394,21 +432,29 @@ test.describe("with movement", () => {
   });
 });
 
-test("says so when the browser takes the graphics away, and recovers when it gives them back", async ({ page }) => {
-  await openAtlas(page);
-  await choose(page, "Istanbul");
-  await expectDotInTheMiddle(page);
-  const graphics = await page.locator("canvas").evaluateHandle((canvas: HTMLCanvasElement) => {
-    const extension = canvas.getContext("webgl2")?.getExtension("WEBGL_lose_context");
-    extension?.loseContext();
-    return extension;
+test.describe("when the browser takes the graphics away", () => {
+  // The app does add it again, as the end of the test shows.
+  test.use({
+    expectedConsole: [/^warning: Custom layer with id 'cel' cannot be restored .* You will need to re-add it/],
   });
-  await expect(page.getByText(/^Your browser has paused the globe/)).toBeVisible();
-  await choose(page, "Paris");
-  await page.setViewportSize({ width: 1100, height: 700 });
-  await graphics.evaluate((extension) => extension?.restoreContext());
-  await expect(page.getByText(/^Your browser has paused the globe/)).toHaveCount(0);
-  await expectDotInTheMiddle(page);
+
+  test("says so, and recovers when it gives them back", async ({ page }) => {
+    await openAtlas(page);
+    await choose(page, "Istanbul");
+    await expectDotInTheMiddle(page);
+    const graphics = await page.locator("canvas").evaluateHandle((canvas: HTMLCanvasElement) => {
+      const extension = canvas.getContext("webgl2")?.getExtension("WEBGL_lose_context");
+      extension?.loseContext();
+      return extension;
+    });
+    await expect(page.getByText(/^Your browser has paused the globe/)).toBeVisible();
+    await choose(page, "Paris");
+    await page.setViewportSize({ width: 1100, height: 700 });
+    await graphics.evaluate((extension) => extension?.restoreContext());
+    await expect(page.getByText(/^Your browser has paused the globe/)).toHaveCount(0);
+    await expectDotInTheMiddle(page);
+    expect((await look(page)).shadow).toBeGreaterThan(200);
+  });
 });
 
 test.describe("when the globe cannot be shown", () => {

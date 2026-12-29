@@ -1,7 +1,7 @@
 {
   "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
   "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
-  "files": { "includes": ["**", "!src/features/globe/land.json"] },
+  "files": { "includes": ["**", "!src/features/globe/*.json"] },
   "formatter": { "indentStyle": "space", "lineWidth": 120 },
   "css": { "parser": { "tailwindDirectives": true } }
 }

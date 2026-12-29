@@ -50,9 +50,9 @@ BASE_URL=https://leoqi0112.github.io/memory-globe/ npm run test:browser   # test
 | `src/data`           | The curated cities and the sample travels, which are added once to each browser.          |
 | `src/storage`        | `AtlasRepository`, the one interface the app saves through, and its two engines.          |
 | `src/features/atlas` | The screens and the state behind them.                                                    |
-| `src/features/globe` | The globe: how it looks, where its camera goes, and the outlines of the land.             |
+| `src/features/globe` | The globe and the sky behind it: how they look, and where the camera goes.                |
 | `app`                | The page, its fonts, its colours and its layout.                                          |
-| `scripts`            | Packs the outlines of the land. Only needed to change how detailed they are.              |
+| `scripts`            | Packs the outlines of the land and draws the clouds. Only needed to change either.        |
 
 [MapLibre](https://maplibre.org) draws the globe, with outlines from [Natural Earth](https://www.naturalearthdata.com),
 which are in the public domain. They are part of the app, so it needs neither a map service nor a key.
