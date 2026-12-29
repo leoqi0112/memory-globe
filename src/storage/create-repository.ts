@@ -70,6 +70,15 @@ export function createRepository(engine: StorageEngine): AtlasRepository {
       }),
 
     saveCity: (city) => save("cities", city),
+    deleteCity: (id) =>
+      engine.transact("readwrite", async (tx) => {
+        for (const name of ["visits", "wishes", "trips"] as const) {
+          // Even a record that can no longer be read may come back one day, and then it needs its city.
+          const isUsed = (await tx.getAll(name)).some((record) => JSON.stringify(record).includes(`"cityId":"${id}"`));
+          if (isUsed) throw new Error(`The city ${id} is still used in "${name}"`);
+        }
+        await tx.delete("cities", id);
+      }),
     saveVisit: (visit) => save("visits", visit),
     deleteVisit: (id) => remove("visits", id),
     saveTrip: (trip) => save("trips", trip),

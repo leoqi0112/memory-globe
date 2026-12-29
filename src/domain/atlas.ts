@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { AddedCity, City } from "./city";
+import { type AddedCity, type City, formatPlace } from "./city";
 import { yearOf } from "./dates";
 import { CityId } from "./ids";
 import type { Stop, Trip } from "./trip";
@@ -48,7 +48,7 @@ export function buildIndex(curated: City[], atlas: Atlas): CityEntry[] {
   );
 
   return [...cities.values()]
-    .sort((a, b) => byName.compare(a.name, b.name) || byName.compare(a.country ?? "", b.country ?? ""))
+    .sort((a, b) => byName.compare(a.name, b.name) || byName.compare(formatPlace(a) ?? "", formatPlace(b) ?? ""))
     .map((city) => {
       const cityVisits = (visits.get(city.id) ?? []).toSorted(latestFirst);
       const latest = cityVisits[0];
@@ -65,6 +65,31 @@ export function buildIndex(curated: City[], atlas: Atlas): CityEntry[] {
         plannedYear: firstStart ? yearOf(firstStart) : null,
       };
     });
+}
+
+/** One city as the index would show it, whether or not it is in the atlas. */
+export function entryOf(city: City, atlas: Atlas): CityEntry {
+  return buildIndex([city], { ...atlas, cities: [] })[0] as CityEntry;
+}
+
+/** Whether nothing refers to a city, so that it can go. */
+export function isUnused({ visits, wished, stops }: CityEntry): boolean {
+  return visits.length === 0 && !wished && stops.length === 0;
+}
+
+export type Filter = "visited" | "wishlist" | "planned";
+
+export function passes({ visits, wished, planned }: CityEntry, filter: Filter | null): boolean {
+  if (filter === "visited") return visits.length > 0;
+  if (filter === "wishlist") return wished;
+  return filter === "planned" ? planned : true;
+}
+
+/** The trips that belong to what is shown: those made to the cities visited, those to come to the planned ones. */
+export function tripsShown(filter: Filter | null): Trip["status"][] {
+  if (filter === "visited") return ["completed"];
+  if (filter === "wishlist") return [];
+  return filter === "planned" ? ["planned"] : ["completed", "planned"];
 }
 
 /** What Map.groupBy does. Safari has that only since version 17.4, and many older phones cannot be updated so far. */

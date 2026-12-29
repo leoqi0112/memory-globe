@@ -16,6 +16,8 @@ export interface AtlasRepository {
 
   /** Save an added city before anything that refers to it. */
   saveCity(city: AddedCity): Promise<void>;
+  /** Rejects while a visit, a wish or a trip refers to the city, because without it they have nowhere to appear. */
+  deleteCity(id: CityId): Promise<void>;
 
   saveVisit(visit: Visit): Promise<void>;
   deleteVisit(id: VisitId): Promise<void>;

@@ -68,6 +68,18 @@
   }
 }
 
+/* Stays out of sight for a moment, but not for good, should whatever it waits for never happen. */
+@utility hold-back {
+  animation: hold-back 2s;
+}
+
+@keyframes hold-back {
+  from,
+  to {
+    visibility: hidden;
+  }
+}
+
 /* Softens the bottom edge of a scrolling list, to hint that it continues. The padding keeps the last row clear of it. */
 @utility fade-end {
   --fade: min(2rem, 12dvh);

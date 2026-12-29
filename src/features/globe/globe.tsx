@@ -2,20 +2,25 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { CityEntry } from "@/domain/atlas";
-import type { CityId } from "@/domain/ids";
+import type { City } from "@/domain/city";
 import type { Trip } from "@/domain/trip";
 import type { Globe as Handle } from "./create-globe";
 import { Sky } from "./sky";
 import type { Frame } from "./view";
 
 type Props = {
+  /** The cities to mark. The selected one has to be among them. */
   entries: CityEntry[];
   trips: Trip[];
-  selection: { cityId: CityId } | null;
-  onSelect: (id: CityId) => void;
+  /** All cities that a trip can lead to. */
+  cities: City[];
+  /** Which trips to show. */
+  shown: Trip["status"][];
+  selection: { city: City } | null;
+  onSelect: (city: City) => void;
 };
 
-export function Globe({ entries, trips, selection, onSelect }: Props) {
+export function Globe({ entries, trips, cities, shown, selection, onSelect }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const sky = useRef<HTMLDivElement>(null);
   const space = useRef<HTMLDivElement>(null);
@@ -57,11 +62,12 @@ export function Globe({ entries, trips, selection, onSelect }: Props) {
     return () => observer.disconnect();
   }, [globe]);
 
-  useEffect(() => globe?.setCities(entries, trips), [globe, entries, trips]);
+  useEffect(() => globe?.setCities(entries), [globe, entries]);
+  useEffect(() => globe?.setTrips(trips, cities, shown), [globe, trips, cities, shown]);
 
   useEffect(() => {
     if (!globe || !host.current || !space.current) return;
-    globe.show(selection?.cityId ?? null);
+    globe.show(selection?.city.id ?? null);
     // The panel that opens or closes with a choice has already changed the free space.
     globe.setFrame(frameOf(host.current, space.current));
   }, [globe, selection]);

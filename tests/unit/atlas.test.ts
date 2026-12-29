@@ -1,7 +1,18 @@
 import { describe, expect, it, test } from "vitest";
 import { CURATED_CITIES } from "@/data/cities";
 import { SAMPLE_ATLAS } from "@/data/samples";
-import { type Atlas, buildIndex, countWithoutCity, shareOfSamples, Wish } from "@/domain/atlas";
+import {
+  type Atlas,
+  buildIndex,
+  countWithoutCity,
+  entryOf,
+  type Filter,
+  isUnused,
+  passes,
+  shareOfSamples,
+  tripsShown,
+  Wish,
+} from "@/domain/atlas";
 import { City, formatCoordinates } from "@/domain/city";
 import { CityId, newId, VisitId } from "@/domain/ids";
 import { findStop, Trip } from "@/domain/trip";
@@ -55,6 +66,17 @@ describe("the index", () => {
     }).map(({ city }) => city.name);
     expect(names.slice(3, 5)).toEqual(["Évora", "Istanbul"]);
     expect(names.at(-1)).toBe("Zürich");
+  });
+
+  it("sorts places with the same name by region and country", () => {
+    const cities = [
+      aCity({ id: "Q90001", name: "Portland", region: "Oregon", country: "United States" }),
+      aCity({ id: "Q90002", name: "Portland", region: null, country: "Australia" }),
+      aCity({ id: "Q90003", name: "Portland", region: "Maine", country: "United States" }),
+    ];
+    const ids = (atlas: Atlas) => buildIndex([], atlas).map(({ city }) => city.id);
+    expect(ids({ ...EMPTY, cities })).toEqual(["Q90002", "Q90003", "Q90001"]);
+    expect(ids({ ...EMPTY, cities: cities.toReversed() })).toEqual(["Q90002", "Q90003", "Q90001"]);
   });
 
   it("prefers the curated record when someone added the same city earlier", () => {
@@ -128,6 +150,46 @@ describe("the index", () => {
       planned: true,
       plannedYear: 2027,
     });
+  });
+});
+
+describe("a city that is not in the atlas", () => {
+  it("gets an entry of its own, with whatever refers to it", () => {
+    const kyoto = aCity();
+    expect(entryOf(kyoto, SAMPLE_ATLAS)).toMatchObject({ city: kyoto, visits: [], wished: false, stops: [] });
+    expect(entryOf(kyoto, { ...EMPTY, wishes: [aWish()] }).wished).toBe(true);
+  });
+
+  it("is unused only while there is no visit, no wish and no trip", () => {
+    const kyoto = aCity();
+    const isFree = (change: Partial<Atlas>) => isUnused(entryOf(kyoto, { ...EMPTY, ...change }));
+    expect(isFree({ visits: [aVisit()], wishes: [aWish({ cityId: "Q90" })], trips: [aTrip()] })).toBe(true);
+    expect(isFree({ visits: [aVisit({ cityId: kyoto.id })] })).toBe(false);
+    expect(isFree({ wishes: [aWish()] })).toBe(false);
+    expect(isFree({ trips: [aTrip({ stops: [{ id: "stop-1", cityId: kyoto.id }] })] })).toBe(false);
+  });
+});
+
+describe("a filter", () => {
+  const passing = (filter: Filter | null) =>
+    buildIndex(CURATED_CITIES, SAMPLE_ATLAS)
+      .filter((entry) => passes(entry, filter))
+      .map(({ city }) => city.name);
+
+  it("lets one kind of city pass, and a city can be of several kinds", () => {
+    expect(passing(null)).toHaveLength(12);
+    expect(passing("visited")).toEqual([
+      ...["Cairo", "Cape Town", "Istanbul", "London", "New York", "Paris", "Sydney"],
+    ]);
+    expect(passing("wishlist")).toEqual(["Buenos Aires", "Mexico City", "New York", "Tokyo"]);
+    expect(passing("planned")).toEqual(["Buenos Aires", "Mexico City", "Seoul", "Tokyo"]);
+  });
+
+  it("shows the trips that belong to those cities", () => {
+    expect(tripsShown(null)).toEqual(["completed", "planned"]);
+    expect(tripsShown("visited")).toEqual(["completed"]);
+    expect(tripsShown("planned")).toEqual(["planned"]);
+    expect(tripsShown("wishlist")).toEqual([]);
   });
 });
 

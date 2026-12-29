@@ -25,7 +25,10 @@ import {
 maplibregl.setWorkerUrl(new URL("maplibre-gl/dist/maplibre-gl-worker.mjs", import.meta.url).toString());
 
 export type Globe = {
-  setCities: (entries: CityEntry[], trips: Trip[]) => void;
+  /** Marks these cities. */
+  setCities: (entries: CityEntry[]) => void;
+  /** Draws the routes of the trips whose status is in `shown`, whether or not the cities on them are marked. */
+  setTrips: (trips: Trip[], cities: City[], shown: Trip["status"][]) => void;
   /** Flies to a city, or back to the whole globe when it is null, and keeps it in the middle of the free space. */
   show: (id: CityId | null) => void;
   setFrame: (frame: Frame) => void;
@@ -33,7 +36,7 @@ export type Globe = {
 };
 
 export type GlobeEvents = {
-  onSelect: (id: CityId) => void;
+  onSelect: (city: City) => void;
   onReady: () => void;
   /** Something it cannot do without did not arrive. */
   onFailed: () => void;
@@ -67,7 +70,9 @@ export function createGlobe(container: HTMLElement, sky: HTMLElement, firstFrame
   let frame = firstFrame;
   let entries: CityEntry[] = [];
   let routes: Route[] = [];
+  /** One for each route. Those of the routes that are not shown wait, so that they need not draw their line again. */
   let planes: Plane[] = [];
+  let shown: Trip["status"][] = [];
   /** The city that the camera shows or is flying to, and how large the globe is then. Null is the whole globe. */
   let aim: { city: City; radius: number } | null = null;
   /** Whether a person has moved the globe themselves since then. */
@@ -128,18 +133,18 @@ export function createGlobe(container: HTMLElement, sky: HTMLElement, firstFrame
   // ---- What is on it
 
   async function draw() {
-    const shown = entries;
+    const marked = entries;
     // Names are drawn once and then kept, so their letters have to be there first. The markers do not wait for them.
-    const letters = shown.map(({ city }) => city.name).join("");
-    if (!document.fonts.check(NAMES_FONT, letters)) put(shown, false);
+    const letters = marked.map(({ city }) => city.name).join("");
+    if (!document.fonts.check(NAMES_FONT, letters)) put(marked, false);
     await document.fonts.load(NAMES_FONT, letters).catch(() => []);
-    if (shown === entries) put(shown, true);
+    if (marked === entries) put(marked, true);
   }
 
-  function put(shown: CityEntry[], named: boolean) {
+  function put(marked: CityEntry[], named: boolean) {
     void map.getSource<maplibregl.GeoJSONSource>("cities")?.setData({
       type: "FeatureCollection",
-      features: shown.map(({ city, visits, wished, planned }) => ({
+      features: marked.map(({ city, visits, wished, planned }) => ({
         type: "Feature",
         properties: {
           id: city.id,
@@ -162,9 +167,10 @@ export function createGlobe(container: HTMLElement, sky: HTMLElement, firstFrame
   }
 
   function movePlanes(now: number) {
-    for (const plane of planes) calm.matches ? land(plane) : advance(plane, now, turning !== 0);
-    if (planes.some((plane) => isMoving(plane, now))) map.triggerRepaint();
-    return planes;
+    const visible = planes.filter(({ route }) => shown.includes(route.isPlanned ? "planned" : "completed"));
+    for (const plane of visible) calm.matches ? land(plane) : advance(plane, now, turning !== 0);
+    if (visible.some((plane) => isMoving(plane, now))) map.triggerRepaint();
+    return visible;
   }
 
   // This happens again when the browser gives the graphics back, and by then it has forgotten the layer.
@@ -298,26 +304,27 @@ export function createGlobe(container: HTMLElement, sky: HTMLElement, firstFrame
   // ---- Choosing on it
 
   /** The nearest city within reach. MapLibre's own search leaves some out where it includes space beside the globe. */
-  function cityAt(point: maplibregl.Point): CityId | null {
+  function cityAt(point: maplibregl.Point): City | null {
     // A name belongs to its own city, even where the dot of another one is closer.
     const [name] = map.getLayer("names") ? map.queryRenderedFeatures(point, { layers: ["names"] }) : [];
-    if (name) return name.properties.id;
+    const named = name && entries.find(({ city }) => city.id === name.properties.id);
+    if (named) return named.city;
     const centre = map.getCenter();
     const radius = radiusNow();
-    let nearest: CityId | null = null;
+    let nearest: City | null = null;
     let shortest = REACH;
     for (const { city } of entries) {
       if (!facesCamera(city, centre, radius, frame.height)) continue;
       const at = map.project([city.lng, city.lat]);
       const distance = at.dist(point);
-      if (distance <= shortest) [nearest, shortest] = [city.id, distance];
+      if (distance <= shortest) [nearest, shortest] = [city, distance];
     }
     return nearest;
   }
 
   map.on("click", ({ point }) => {
-    const id = cityAt(point);
-    if (id) events.onSelect(id);
+    const city = cityAt(point);
+    if (city) events.onSelect(city);
     // Pressing the globe stops a flight, so that it can be caught and turned. If it was only a click, carry on.
     else if (!moved) fly();
   });
@@ -326,14 +333,14 @@ export function createGlobe(container: HTMLElement, sky: HTMLElement, firstFrame
   });
 
   return {
-    setCities(next, trips) {
+    setCities(next) {
       entries = next;
-      routes = routesOf(
-        trips,
-        next.map(({ city }) => city),
-      );
-      launch();
       void draw();
+    },
+    setTrips(trips, cities, statuses) {
+      routes = routesOf(trips, cities);
+      shown = statuses;
+      launch();
     },
     show(id) {
       const city = entries.find((entry) => entry.city.id === id)?.city ?? null;

@@ -17,7 +17,7 @@ export const City = z.object({
 });
 export type City = z.infer<typeof City>;
 
-/** A city beyond the curated ones. People will add these from a list of places, or by hand on the globe. */
+/** A city beyond the curated ones, which a person has added from the list of places. */
 export const AddedCity = City.extend({
   source: z.enum(["place-list", "placed-by-hand"]),
   addedAt: z.iso.datetime(),

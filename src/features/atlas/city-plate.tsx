@@ -1,14 +1,20 @@
-import type { CSSProperties } from "react";
+import type { ComponentProps, CSSProperties } from "react";
+import { DOSSIERS } from "@/data/dossiers";
 import type { CityEntry } from "@/domain/atlas";
 import { formatCoordinates, formatPlace } from "@/domain/city";
 import { formatDateRange } from "@/domain/dates";
 import { findStop, type Trip } from "@/domain/trip";
 import type { Visit } from "@/domain/visit";
+import { CityLinks } from "./city-links";
+import { DossierSections } from "./dossier-sections";
 import { RouteMark } from "./route-mark";
 
-/** The selected city and what has been recorded about it. */
-export function CityPlate({ entry, trips }: { entry: CityEntry; trips: Trip[] }) {
+type Props = { entry: CityEntry; trips: Trip[]; change: ComponentProps<typeof CityLinks>["change"] };
+
+/** The selected city: what has been recorded about it, and what the app itself has to say. */
+export function CityPlate({ entry, trips, change }: Props) {
   const { city, visits, wished, stops } = entry;
+  const dossier = DOSSIERS.get(city.id);
   const place = formatPlace(city);
   const longestWord = Math.max(...city.name.split(/[\s-]/).map((word) => word.length));
   const planned = stops.filter(({ trip }) => trip.status === "planned");
@@ -49,6 +55,8 @@ export function CityPlate({ entry, trips }: { entry: CityEntry; trips: Trip[] })
         </div>
       ))}
 
+      <CityLinks city={city} michelin={dossier?.michelin} change={change} />
+
       {visits.length > 0 && (
         <ol className="mt-5 max-w-3xl lg:mt-6">
           {visits.map((visit) => (
@@ -56,6 +64,8 @@ export function CityPlate({ entry, trips }: { entry: CityEntry; trips: Trip[] })
           ))}
         </ol>
       )}
+
+      {dossier && <DossierSections city={city} dossier={dossier} />}
     </article>
   );
 }

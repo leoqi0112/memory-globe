@@ -1,5 +1,5 @@
 import { AxeBuilder } from "@axe-core/playwright";
-import { choose, expect, rowOf, test, withDatabase } from "./fixtures";
+import { choose, expect, results, rowOf, searchField, searchFor, test, withDatabase } from "./fixtures";
 
 const summary = "7 visited, 4 on the wishlist, all invented samples";
 
@@ -77,9 +77,17 @@ test("works from the keyboard alone", async ({ page }) => {
   await page.goto("./");
   await expect(page.getByText(summary)).toBeVisible();
   await page.keyboard.press("Tab");
-  await expect(page.getByRole("button", { name: /^Buenos Aires/ })).toBeFocused();
-  for (let i = 0; i < 11; i++) await page.keyboard.press("Tab");
-
+  await expect(searchField(page)).toBeFocused();
+  for (const name of ["Visited", "Wishlist", "Planned"]) {
+    await page.keyboard.press("Tab");
+    await expect(page.getByRole("button", { name, exact: true })).toBeFocused();
+  }
+  // The whole list is one stop, and the arrow keys lead from row to row.
+  await page.keyboard.press("Tab");
+  await expect(rowOf(page, "Buenos Aires")).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(rowOf(page, "Cairo")).toBeFocused();
+  await page.keyboard.press("End");
   const tokyo = rowOf(page, "Tokyo");
   await expect(tokyo).toBeFocused();
   await expect(tokyo).toBeInViewport({ ratio: 1 });
@@ -90,6 +98,13 @@ test("works from the keyboard alone", async ({ page }) => {
   await page.keyboard.press("Escape");
   await expect(page.getByRole("heading", { name: "Tokyo" })).toHaveCount(0);
   await expect(tokyo).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await expect(page.getByRole("button", { name: "Planned", exact: true })).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(tokyo).toBeFocused();
+  await page.keyboard.press("Home");
+  await page.keyboard.press("ArrowUp");
+  await expect(searchField(page)).toBeFocused();
 });
 
 test("keeps the atlas between visits and adds the samples only once", async ({ page }) => {
@@ -271,6 +286,23 @@ test.describe("when the browser's storage cannot be opened", () => {
   });
 });
 
+test("shows the list after a while even if the browser's storage never answers", async ({ page }) => {
+  await page.addInitScript(() => {
+    const { open } = IDBFactory.prototype;
+    IDBFactory.prototype.open = function (name) {
+      const request = open.call(this, name);
+      for (const type of ["success", "upgradeneeded"])
+        request.addEventListener(type, (event) => event.stopImmediatePropagation());
+      return request;
+    };
+  });
+  await page.goto("./");
+  await expect(page.getByText("Opening your atlas")).toBeVisible();
+  await expect(rowOf(page, "Cairo")).toBeHidden();
+  await expect(rowOf(page, "Cairo")).toBeVisible();
+  await choose(page, "Cairo");
+});
+
 test.describe("when a newer version of the app saved the atlas", () => {
   test.use({ expectedConsole: [/^warning: This atlas was saved by a newer version/] });
 
@@ -296,13 +328,41 @@ test.describe("when a newer version of the app saved the atlas", () => {
   });
 });
 
-test("has no accessibility violations, before and after choosing a city", async ({ page }) => {
+test("has no accessibility violations, whether it shows the list, a city or the results of a search", async ({
+  page,
+}) => {
   await page.goto("./");
   await expect(page.getByText(summary)).toBeVisible();
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  await page.getByRole("button", { name: "Wishlist", exact: true }).click();
   await page.getByRole("button", { name: /^New York/ }).click();
   await expect(page.getByRole("heading", { name: "New York" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Books" })).toBeVisible();
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  await searchFor(page, "ro");
+  await expect(results(page).getByRole("button", { name: "Rome Italy" })).toBeVisible();
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+});
+
+test("keeps the filters under the finger, however few cities pass", async ({ page, isMobile }) => {
+  await page.goto("./");
+  await expect(page.getByText(summary)).toBeVisible();
+  const phones = [
+    { width: 320, height: 568 },
+    { width: 390, height: 844 },
+    { width: 844, height: 390 },
+    { width: 820, height: 1180 },
+  ];
+  for (const size of isMobile ? phones : [{ width: 1024, height: 700 }]) {
+    await page.setViewportSize(size);
+    for (const name of ["Wishlist", "Planned", "Visited"]) {
+      const filter = page.getByRole("button", { name, exact: true });
+      const before = await filter.boundingBox();
+      await filter.click();
+      await expect(filter).toHaveAttribute("aria-pressed", "true");
+      expect(await filter.boundingBox(), `${name} at ${size.width} x ${size.height}`).toEqual(before);
+    }
+  }
 });
 
 test("never scrolls sideways, down to the narrowest phones", async ({ page }) => {
@@ -310,9 +370,27 @@ test("never scrolls sideways, down to the narrowest phones", async ({ page }) =>
     await page.setViewportSize({ width, height: 700 });
     await page.goto("./");
     await expect(page.getByText(summary)).toBeVisible();
+    /** Everything that sticks out of the card it belongs to, at the side. */
+    const tooWide = () =>
+      page.evaluate(() =>
+        [...document.querySelectorAll("header, [data-part], section[aria-label='Selected city']")].flatMap((card) => {
+          const { left, right } = card.getBoundingClientRect();
+          return [...card.querySelectorAll("*:not(svg *, .sr-only)")]
+            .map((element) => ({ element, box: element.getBoundingClientRect() }))
+            .filter(({ box }) => box.width > 0 && (box.left < left - 0.5 || box.right > right + 0.5))
+            .map(({ element }) => `${element.tagName} ${element.textContent.slice(0, 40)}`);
+        }),
+      );
+    expect(await page.evaluate(() => document.documentElement.scrollWidth), `at ${width}px`).toBeLessThanOrEqual(width);
+    expect(await tooWide(), `the list at ${width}px`).toEqual([]);
+    const filters = await page.getByRole("group", { name: "Show only" }).getByRole("button").all();
+    const heights = await Promise.all(filters.map(async (filter) => (await filter.boundingBox())?.y));
+    expect(new Set(heights).size, `rows of filters at ${width}px`).toBe(1);
     await page.getByRole("button", { name: /^New York/ }).click();
-    const content = await page.evaluate(() => document.documentElement.scrollWidth);
-    expect(content, `at ${width}px`).toBeLessThanOrEqual(width);
+    expect(await tooWide(), `a city at ${width}px`).toEqual([]);
+    await searchFor(page, "united");
+    await expect(results(page).getByRole("listitem")).toHaveCount(10);
+    expect(await tooWide(), `the search at ${width}px`).toEqual([]);
   }
 });
 
@@ -322,6 +400,10 @@ test.describe("without JavaScript", () => {
   test("the list of cities is already in the page, and a sentence says what is missing", async ({ page }) => {
     await page.goto("./");
     await expect(page.getByRole("listitem")).toHaveCount(12);
+    await expect(page.getByRole("button", { name: "Buenos Aires Argentina" })).toBeVisible();
+    // Nothing that could not work.
+    await expect(searchField(page)).toBeHidden();
+    await expect(page.getByRole("button", { name: "Visited" })).toBeHidden();
     // Playwright leaves <noscript> out when it searches by text.
     await expect(page.locator("noscript p")).toBeInViewport();
   });

@@ -1427,3 +1427,10 @@ Natural Earth
 ====================================================================================================
 
 The outlines of land and lakes are made with Natural Earth (https://www.naturalearthdata.com), which is in the public domain.
+
+====================================================================================================
+Wikidata
+====================================================================================================
+
+The list of places is made with Natural Earth and with Wikidata (https://www.wikidata.org), whose data is in the public
+domain under CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/).

@@ -69,6 +69,27 @@ describe.each<[string, () => AtlasRepository]>([
     expect(await atlas()).toEqual({ ...EMPTY, visits: [aVisit({ id: "visit-2" })] });
   });
 
+  it("deletes a city that nothing refers to, and no other", async () => {
+    const nara = aCity({ id: "Q169134", name: "Nara" });
+    await repository.saveCity(aCity());
+    await repository.saveCity(nara);
+    await repository.saveVisit(aVisit());
+    await repository.deleteCity(aCity().id);
+    expect(await atlas()).toEqual({ ...EMPTY, cities: [nara], visits: [aVisit()] });
+    await repository.deleteCity(aCity().id);
+  });
+
+  it.each<[string, () => Promise<void>]>([
+    ["visit", () => repository.saveVisit(aVisit({ cityId: "Q34600" }))],
+    ["wish", () => repository.saveWish(aWish({ cityId: "Q34600" }))],
+    ["trip", () => repository.saveTrip(aTrip({ stops: [{ id: "stop-1", cityId: "Q34600" }] }))],
+  ])("refuses to delete a city that a %s refers to", async (_, save) => {
+    await repository.saveCity(aCity());
+    await save();
+    await expect(repository.deleteCity("Q34600")).rejects.toThrow("still used");
+    expect((await atlas()).cities).toEqual([aCity()]);
+  });
+
   it("keeps a visit when its trip is deleted", async () => {
     await repository.saveTrip(aTrip());
     await repository.saveVisit(aVisit({ stopId: "stop-2" }));

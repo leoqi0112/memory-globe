@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { choose, expect, rowOf, test, withDatabase } from "./fixtures";
+import { choose, expect, openByName, rowOf, test, withDatabase } from "./fixtures";
 import { look, overlays, type Point } from "./look";
 
 async function openAtlas(page: Page) {
@@ -54,13 +54,14 @@ async function expectDotInTheMiddle(page: Page) {
     .toEqual([true]);
 }
 
-/** Cairo's dot on the globe while Istanbul is open: the southernmost one in sight. */
-async function findCairo(page: Page) {
-  await choose(page, "Istanbul");
+/** Opens a city and finds the dot of the one nearest to it. From Paris that is London, and from Istanbul it is Cairo. */
+async function findNeighbour(page: Page, name: string) {
+  await choose(page, name);
   await expectDotInTheMiddle(page);
-  const [southernmost] = (await dots(page)).sort((a, b) => b.y - a.y);
-  if (!southernmost) throw new Error("there is no dot in sight");
-  return southernmost;
+  const middle = await middleOfFreeSpace(page);
+  const [, nearest] = (await dots(page)).sort((a, b) => distance(a, middle) - distance(b, middle));
+  if (!nearest) throw new Error("there is no other dot in sight");
+  return nearest;
 }
 
 test("marks the visited cities on the globe and names them", async ({ page }) => {
@@ -97,14 +98,17 @@ test("joins the stops of a trip, with a whole line if it was made and with dashe
 
   await choose(page, "Istanbul");
   await expectDotInTheMiddle(page);
-  const legs = async (which: (dot: { chosen: boolean }) => boolean) =>
-    (await dots(page)).filter(which).map((dot) => dot.legs);
-  expect(await legs(({ chosen }) => chosen)).toEqual([2]);
-  // Cairo is the last stop.
-  expect(await legs(({ chosen }) => !chosen)).toEqual([1]);
-  await choose(page, "Cape Town");
-  await expectDotInTheMiddle(page);
-  expect(await legs(({ chosen }) => chosen)).toEqual([0]);
+  const legs = async () => (await dots(page)).filter(({ chosen }) => chosen).map((dot) => dot.legs);
+  expect(await legs()).toEqual([2]);
+  // The last stop, and a city that is on no trip.
+  for (const [name, count] of [
+    ["Cairo", 1],
+    ["Cape Town", 0],
+  ] as const) {
+    await choose(page, name);
+    await expectDotInTheMiddle(page);
+    expect(await legs(), name).toEqual([count]);
+  }
 });
 
 test("lays a paper plane on a route, and it points the way", async ({ page }) => {
@@ -136,6 +140,37 @@ test("puts a flag where a planned trip stops, unless the city already has a star
   await expect.poll(async () => (await look(page)).flags.map((flag) => distance(flag, middle) < 6)).toEqual([true]);
   // Tokyo is a stop on the same trip, and on the wishlist.
   expect((await look(page)).stars).toHaveLength(1);
+});
+
+test("shows only the cities that pass the filter, and only the trips that belong to them", async ({ page }) => {
+  await openAtlas(page);
+  await expect.poll(async () => (await dots(page)).length).toBe(5);
+  const seenWith = async (name: string) => {
+    await page.getByRole("button", { name, exact: true }).click();
+    // The names fade in and out.
+    await page.waitForTimeout(500);
+    const { dots: found, stars, line, dashes, planes } = await look(page);
+    return { dots: found.length, stars: stars.length > 0, line: line > 60, dashes: dashes.length > 10, planes };
+  };
+  expect(await seenWith("Visited")).toMatchObject({ dots: 5, line: true, dashes: false });
+  expect(await seenWith("Planned")).toMatchObject({ dots: 0, stars: true, line: false, dashes: true });
+  expect(await seenWith("Wishlist")).toEqual({ dots: 0, stars: true, line: false, dashes: false, planes: [] });
+  expect(await seenWith("Wishlist")).toMatchObject({ dots: 5, stars: true, line: true, dashes: true });
+});
+
+test("shows a chosen city that the filter leaves out, or that is not in the atlas", async ({ page }) => {
+  await openAtlas(page);
+  await page.getByRole("button", { name: "Wishlist", exact: true }).click();
+  await openByName(page, "Istanbul");
+  await expectDotInTheMiddle(page);
+  expect(await dots(page)).toHaveLength(1);
+
+  await openByName(page, "Nairobi");
+  const middle = await middleOfFreeSpace(page);
+  await expect.poll(async () => (await look(page, middle)).burst).toBe(true);
+  expect(await dots(page)).toEqual([]);
+  await page.keyboard.press("Escape");
+  await expect.poll(async () => (await look(page, middle)).burst).toBe(false);
 });
 
 test("keeps the way back and a second way there apart, and leaves a gap where a city is unknown", async ({ page }) => {
@@ -182,13 +217,13 @@ test("brings a chosen city to the middle of the free space, also after the windo
 for (const part of ["dot", "name"])
   test(`opens a city by its ${part} on the globe, in the panel that is already there`, async ({ page, hasTouch }) => {
     await openAtlas(page);
-    const cairo = await findCairo(page);
+    const london = await findNeighbour(page, "Paris");
     const panel = await page.getByRole("region", { name: "Selected city" }).elementHandle();
     // A fingertip rarely hits the middle of the dot.
-    const { x, y } = part === "name" ? (cairo.name as Point) : { x: cairo.x + 12, y: cairo.y + 12 };
+    const { x, y } = part === "name" ? (london.name as Point) : { x: london.x + 12, y: london.y + 12 };
     if (hasTouch) await page.touchscreen.tap(x, y);
     else await page.mouse.click(x, y);
-    await expect(page.getByRole("heading", { level: 2 })).toHaveText("Cairo");
+    await expect(page.getByRole("heading", { level: 2 })).toHaveText("London");
     await expectDotInTheMiddle(page);
     expect(await panel?.evaluate((element) => element.isConnected)).toBe(true);
   });
@@ -196,7 +231,7 @@ for (const part of ["dot", "name"])
 test("brings the row of a city that is chosen on the globe into view", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 420 });
   await openAtlas(page);
-  const cairo = await findCairo(page);
+  const cairo = await findNeighbour(page, "Istanbul");
   await rowOf(page, "Tokyo").scrollIntoViewIfNeeded();
   await expect(rowOf(page, "Cairo")).not.toBeInViewport();
   await page.mouse.click(cairo.x, cairo.y);
@@ -210,14 +245,14 @@ test("does not open a city when the globe is only dragged or the sea is clicked"
   await page.mouse.click(x + (isMobile ? 18 : 39), y + (isMobile ? 40 : 84));
   await expect(page.getByRole("heading", { level: 2 })).toHaveCount(0);
 
-  const cairo = await findCairo(page);
-  await page.mouse.move(cairo.x, cairo.y);
+  const london = await findNeighbour(page, "Paris");
+  await page.mouse.move(london.x, london.y);
   await page.mouse.down();
-  await page.mouse.move(cairo.x - 60, cairo.y - 90, { steps: 5 });
-  await page.mouse.move(cairo.x, cairo.y, { steps: 5 });
+  await page.mouse.move(london.x - 60, london.y - 90, { steps: 5 });
+  await page.mouse.move(london.x, london.y, { steps: 5 });
   await page.mouse.up();
-  await page.mouse.click(cairo.x - 60, cairo.y - 40);
-  await expect(page.getByRole("heading", { level: 2 })).toHaveText("Istanbul");
+  await page.mouse.click(london.x - 60, london.y - 40);
+  await expect(page.getByRole("heading", { level: 2 })).toHaveText("Paris");
 });
 
 test("returns to a city that is chosen again after the globe was moved away", async ({ page }) => {
@@ -426,6 +461,22 @@ test.describe("with movement", () => {
     await expect.poll(planesBeyond, { intervals: [10] }).toEqual([true]);
     await expectStillness(page);
     expect(await planesBeyond()).toEqual([false]);
+  });
+
+  test("brings a route back whole after a filter has hidden it", async ({ page }) => {
+    await openAtlas(page);
+    await page.keyboard.press("Shift");
+    // The plane does not set off at once.
+    await expect.poll(async () => (await look(page)).line, { timeout: 15_000 }).toBeGreaterThan(60);
+    await expectStillness(page);
+    const { line } = await look(page);
+    const lineAfterClick = async () => {
+      await page.getByRole("button", { name: "Planned", exact: true }).click();
+      return (await look(page)).line;
+    };
+    expect(await lineAfterClick()).toBe(0);
+    // A plane would need seconds to draw it again.
+    expect(await lineAfterClick()).toBeGreaterThan(0.95 * line);
   });
 
   test("stops turning when someone asks for less movement", async ({ page }) => {

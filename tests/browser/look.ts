@@ -6,18 +6,20 @@ export const overlays = (page: Page) => [
   page.locator("header"),
   page.locator("[data-part=list]"),
   page.getByRole("region", { name: "Selected city" }),
+  page.locator("[data-part=results]"),
 ];
 
 /**
  * To the browser, the globe is one picture, so the tests look at that picture. This finds what is drawn in blue, the
  * dots of the visited cities and the whole lines between them, and what is drawn in yellow, the stars and the flags of
  * other cities and the dashes between those. It finds the paper planes too, and counts the pixels of the land, the ice,
- * the beaches, the coast, the islets and the shadow.
+ * the beaches, the coast, the islets and the shadow. It also tells whether there is a burst of ink around a point, as
+ * there is around the chosen city.
  */
-export async function look(page: Page) {
+export async function look(page: Page, at: Point = { x: 0, y: 0 }) {
   const png = await page.screenshot({ scale: "css", mask: overlays(page), maskColor: "#000000" });
   return page.evaluate(
-    async (data) => {
+    async ({ data, at }) => {
       const image = new Image();
       image.src = data;
       await image.decode();
@@ -90,6 +92,12 @@ export async function look(page: Page) {
             seen.islets++;
         }
 
+      const around = (point: Point, colour: number[], radius: number, steps: number) =>
+        Array.from({ length: steps }, (_, i) => (i * 2 * Math.PI) / steps).map((angle) =>
+          is(colour, point.x + radius * Math.cos(angle), point.y + radius * Math.sin(angle)),
+        );
+      const isBurst = (point: Point) => around(point, ink, 19, 8).filter(Boolean).length > 6;
+
       const blue = areasOf(visited);
       // The dot inside the star of a city that is both visited and wished is smaller.
       const dots = blue
@@ -104,17 +112,13 @@ export async function look(page: Page) {
             return letters;
           };
           const [right, left] = [lettersFrom(x + 15), lettersFrom(x - 60)];
-          const around = (colour: number[], radius: number, steps: number) =>
-            Array.from({ length: steps }, (_, i) => (i * 2 * Math.PI) / steps).map((angle) =>
-              is(colour, x + radius * Math.cos(angle), y + radius * Math.sin(angle)),
-            );
           return {
             x,
             y,
             name: Math.max(right, left) > 40 ? { x: x + (right > left ? 36 : -36), y } : null,
-            chosen: around(ink, 19, 8).filter(Boolean).length > 6,
+            chosen: isBurst({ x, y }),
             /** How many whole lines lead away from it. */
-            legs: around(visited, 60, 360).filter((isLine, i, circle) => isLine && !circle.at(i - 1)).length,
+            legs: around({ x, y }, visited, 60, 360).filter((isLine, i, circle) => isLine && !circle.at(i - 1)).length,
           };
         });
 
@@ -151,9 +155,10 @@ export async function look(page: Page) {
         line: blue.filter((area) => !isCompact(area)).reduce((sum, { size }) => sum + size, 0),
         dashes: yellow.filter((area) => !isCompact(area) && area.size > 8),
         planes,
+        burst: isBurst(at),
         ...seen,
       };
     },
-    `data:image/png;base64,${png.toString("base64")}`,
+    { data: `data:image/png;base64,${png.toString("base64")}`, at },
   );
 }

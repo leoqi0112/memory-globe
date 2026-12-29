@@ -2,9 +2,10 @@
 
 An atlas of where you have been and where you want to go. It keeps everything in your own browser and sends nothing away.
 
-So far it shows twelve cities with sample travels on a globe, and flies to the one you choose. A paper plane draws the
-route of each trip: a whole line for one you have made, a dashed one for one you are planning. Search and the journal are
-still to come.
+It begins with twelve cities and some sample travels on a globe, and flies to the city you choose. A paper plane draws the
+route of each trip: a whole line for one you have made, a dashed one for one you are planning. Each of the twelve cities
+comes with a few places to see, stay and eat, and with books, films and series that belong to it. The search finds more
+than 9,000 other places to add. The journal is still to come.
 
 ## Run it
 
@@ -48,17 +49,28 @@ BASE_URL=https://leoqi0112.github.io/memory-globe/ npm run test:browser   # test
 | Folder               | What it holds                                                                             |
 | -------------------- | ----------------------------------------------------------------------------------------- |
 | `src/domain`         | What a city, visit, trip and wish are, and the rules they follow. No storage, no screens. |
-| `src/data`           | The curated cities and the sample travels, which are added once to each browser.          |
+| `src/data`           | The curated cities, what the app says about them, the sample travels, and all the places. |
+| `src/culture`        | `CultureSource`, the one interface that books, films and series come through.             |
 | `src/storage`        | `AtlasRepository`, the one interface the app saves through, and its two engines.          |
 | `src/features/atlas` | The screens and the state behind them.                                                    |
 | `src/features/globe` | The globe, its routes and the sky: how they look, and where camera and planes go.         |
 | `app`                | The page, its fonts, its colours and its layout.                                          |
-| `scripts`            | Packs the outlines of the land and draws the clouds. Only needed to change either.        |
+| `scripts`            | Pack the land and the list of places, and draw the clouds. Only needed to change these.   |
 
 [MapLibre](https://maplibre.org) draws the globe, with outlines from [Natural Earth](https://www.naturalearthdata.com),
-which are in the public domain. They are part of the app, so it needs neither a map service nor a key.
+which are in the public domain. They are part of the app, so it needs neither a map service nor a key. The list of places
+is part of it too. It comes from Natural Earth and [Wikidata](https://www.wikidata.org), whose data anyone may use freely.
+The search puts those places first that the most languages of Wikipedia and Wikivoyage have a page about.
+
+The app itself asks no other site for anything. Links to Google Maps, the Michelin Guide, Open Library and TMDB open in a
+new tab, and only when you follow them.
 
 After changing the sample travels, clear the browser's data for the address you use to see the new ones.
+
+What the app says about the twelve cities was checked in the month that `src/data/dossiers.ts` names. Restaurants and
+hotels close, so check them again from time to time. To take books, films and series from a public API instead, implement
+`CultureSource` and name it in `src/features/atlas/use-works.ts`. The screens already wait for an answer, and do without
+one if none comes.
 
 To keep journals in a database instead, implement `AtlasRepository`, add it to the list in
 `tests/unit/repository.test.ts`, which every implementation has to pass, and return it from

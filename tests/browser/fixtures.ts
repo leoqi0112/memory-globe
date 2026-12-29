@@ -33,9 +33,27 @@ export const rowOf = (page: Page, name: string) =>
 
 /** Chooses a city from the list. On a phone, an open city takes the list's place and has to be closed first. */
 export async function choose(page: Page, name: string) {
-  await rowOf(page, name).waitFor({ state: "attached" });
-  if (!(await rowOf(page, name).isVisible())) await page.getByRole("button", { name: "Close" }).click();
-  await rowOf(page, name).click();
+  const [row, close] = [rowOf(page, name), page.getByRole("button", { name: "Close" })];
+  // Neither is there before the storage has opened.
+  await row.or(close).filter({ visible: true }).first().waitFor();
+  if (!(await row.isVisible())) await close.click();
+  await row.click();
+  await expect(page.getByRole("heading", { level: 2 })).toHaveText(name);
+}
+
+export const searchField = (page: Page) => page.getByRole("searchbox", { name: "Find a city" });
+export const results = (page: Page) => page.locator("[data-part=results]");
+
+export async function searchFor(page: Page, text: string) {
+  await searchField(page).click();
+  await searchField(page).fill(text);
+}
+
+/** Opens the first city that the search finds. The list of places has to arrive first. */
+export async function openByName(page: Page, name: string) {
+  await searchFor(page, name);
+  await results(page).getByRole("button", { name }).first().waitFor();
+  await page.keyboard.press("Enter");
   await expect(page.getByRole("heading", { level: 2 })).toHaveText(name);
 }
 
