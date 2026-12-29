@@ -3,17 +3,19 @@
 import { useEffect, useRef, useState } from "react";
 import type { CityEntry } from "@/domain/atlas";
 import type { CityId } from "@/domain/ids";
+import type { Trip } from "@/domain/trip";
 import type { Globe as Handle } from "./create-globe";
 import { Sky } from "./sky";
 import type { Frame } from "./view";
 
 type Props = {
   entries: CityEntry[];
+  trips: Trip[];
   selection: { cityId: CityId } | null;
   onSelect: (id: CityId) => void;
 };
 
-export function Globe({ entries, selection, onSelect }: Props) {
+export function Globe({ entries, trips, selection, onSelect }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const sky = useRef<HTMLDivElement>(null);
   const space = useRef<HTMLDivElement>(null);
@@ -55,7 +57,7 @@ export function Globe({ entries, selection, onSelect }: Props) {
     return () => observer.disconnect();
   }, [globe]);
 
-  useEffect(() => globe?.setCities(entries), [globe, entries]);
+  useEffect(() => globe?.setCities(entries, trips), [globe, entries, trips]);
 
   useEffect(() => {
     if (!globe || !host.current || !space.current) return;

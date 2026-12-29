@@ -1,4 +1,5 @@
 import type { CustomLayerInterface } from "maplibre-gl";
+import { readColour, shaderLayer } from "./shader-layer";
 
 /** Where the globe appears in the window, and the radius of its outline, in pixels. */
 export type Disc = { x: number; y: number; radius: number };
@@ -65,68 +66,24 @@ void main() {
  * around it and a gleam. It is part of the picture, so that the cities and their names can lie on top.
  */
 export function celLayer(whereabouts: () => Disc, colour: (name: string) => string): CustomLayerInterface {
-  let program: WebGLProgram | null = null;
-  let corners: WebGLVertexArrayObject | null = null;
+  const read = (name: string) => readColour(colour(name));
+  const [shade, ink, air] = [read("shade"), read("ink"), read("paper")];
 
-  return {
-    id: "cel",
-    type: "custom",
-    onAdd(_, gl) {
-      program = gl.createProgram();
-      for (const [type, source] of [
-        [gl.VERTEX_SHADER, VERTEX],
-        [gl.FRAGMENT_SHADER, FRAGMENT],
-      ] as const) {
-        const shader = gl.createShader(type);
-        if (!shader) return;
-        gl.shaderSource(shader, source);
-        gl.compileShader(shader);
-        gl.attachShader(program, shader);
-        // It stays for as long as the program needs it.
-        gl.deleteShader(shader);
-      }
-      gl.linkProgram(program);
-      corners = gl.createVertexArray();
-      // biome-ignore lint/correctness/useHookAtTopLevel: this belongs to WebGL, not to React
-      gl.useProgram(program);
-      for (const name of ["shade", "ink", "air"])
-        gl.uniform3fv(gl.getUniformLocation(program, name), readColour(colour(name === "air" ? "paper" : name)));
-    },
-    render(gl) {
-      if (!program) return;
-      const { x, y, radius } = whereabouts();
-      const pixel = gl.drawingBufferWidth / (gl.canvas as HTMLCanvasElement).clientWidth;
-      const uniform = (name: string) => gl.getUniformLocation(program as WebGLProgram, name);
-      // biome-ignore lint/correctness/useHookAtTopLevel: see above
-      gl.useProgram(program);
-      gl.bindVertexArray(corners);
-      gl.uniform2f(uniform("middle"), x * pixel, gl.drawingBufferHeight - y * pixel);
-      gl.uniform1f(uniform("radius"), radius * pixel);
-      gl.uniform1f(uniform("pixel"), pixel);
-      gl.enable(gl.BLEND);
+  return shaderLayer("cel", VERTEX, FRAGMENT, ({ gl, density, set }) => {
+    const { x, y, radius } = whereabouts();
+    set("middle", [x * density, gl.drawingBufferHeight - y * density]);
+    set("radius", radius * density);
+    set("pixel", density);
+    set("shade", shade);
+    set("ink", ink);
+    set("air", air);
 
-      // The shadow multiplies what lies under it, which keeps its colours full. The rest goes on top.
-      gl.uniform1i(uniform("shading"), 1);
-      gl.blendFuncSeparate(gl.DST_COLOR, gl.ZERO, gl.ZERO, gl.ONE);
-      gl.drawArrays(gl.TRIANGLES, 0, 3);
-      gl.uniform1i(uniform("shading"), 0);
-      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-      gl.drawArrays(gl.TRIANGLES, 0, 3);
-      gl.bindVertexArray(null);
-    },
-    onRemove(_, gl) {
-      gl.deleteProgram(program);
-      gl.deleteVertexArray(corners);
-    },
-  };
-}
-
-/** A colour in any of the ways that CSS can write it, as red, green and blue from 0 to 1. */
-function readColour(css: string): [number, number, number] {
-  const pen = Object.assign(document.createElement("canvas"), { width: 1, height: 1 }).getContext("2d");
-  if (!pen) return [0, 0, 0];
-  pen.fillStyle = css;
-  pen.fillRect(0, 0, 1, 1);
-  const [red = 0, green = 0, blue = 0] = pen.getImageData(0, 0, 1, 1).data;
-  return [red / 255, green / 255, blue / 255];
+    // The shadow multiplies what lies under it, which keeps its colours full. The rest goes on top.
+    set("shading", true);
+    gl.blendFuncSeparate(gl.DST_COLOR, gl.ZERO, gl.ZERO, gl.ONE);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    set("shading", false);
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  });
 }

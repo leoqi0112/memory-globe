@@ -115,6 +115,20 @@ describe("the index", () => {
     });
     expect(entry({ ...EMPTY, trips: [trip] }, "Q90").stops.map(({ position }) => position)).toEqual([1, 3]);
   });
+
+  it("knows where planned trips lead, and in which year the first of them starts", () => {
+    const planFor = (...trips: Partial<Trip>[]) => {
+      const { planned, plannedYear } = entry({ ...EMPTY, trips: trips.map((change) => aTrip(change)) }, "Q90");
+      return { planned, plannedYear };
+    };
+    expect(planFor()).toEqual({ planned: false, plannedYear: null });
+    expect(planFor({ start: "2024-05", status: "completed" })).toEqual({ planned: false, plannedYear: null });
+    expect(planFor({ start: null })).toEqual({ planned: true, plannedYear: null });
+    expect(planFor({ start: "2028-01-01" }, { start: "2027" }, { start: null })).toEqual({
+      planned: true,
+      plannedYear: 2027,
+    });
+  });
 });
 
 describe("the link from a visit to a trip stop", () => {

@@ -28,6 +28,9 @@ export type CityEntry = {
   /** The year the latest visit ended. Null when there are no visits, or none with a date. */
   latestYear: number | null;
   stops: { trip: Trip; stop: Stop; position: number }[];
+  /** Whether a trip that is still to come stops here, and the year in which the first of them starts, if any has a date. */
+  planned: boolean;
+  plannedYear: number | null;
 };
 
 const byName = new Intl.Collator("en", { sensitivity: "base", numeric: true });
@@ -49,12 +52,17 @@ export function buildIndex(curated: City[], atlas: Atlas): CityEntry[] {
     .map((city) => {
       const cityVisits = (visits.get(city.id) ?? []).toSorted(latestFirst);
       const latest = cityVisits[0];
+      const cityStops = stops.get(city.id) ?? [];
+      const plans = cityStops.map(({ trip }) => trip).filter(({ status }) => status === "planned");
+      const [firstStart] = plans.flatMap(({ start }) => start ?? []).toSorted();
       return {
         city,
         visits: cityVisits,
         wished: wished.has(city.id),
         latestYear: latest?.start ? yearOf(latest.end ?? latest.start) : null,
-        stops: stops.get(city.id) ?? [],
+        stops: cityStops,
+        planned: plans.length > 0,
+        plannedYear: firstStart ? yearOf(firstStart) : null,
       };
     });
 }

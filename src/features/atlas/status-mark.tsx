@@ -1,7 +1,13 @@
-import { STAR } from "../globe/marks";
+import { FLAG, STAR } from "../globe/marks";
 
-/** Told apart by shape as well as colour: a dot for visited, a star for the wishlist, both together, or a speck. */
-export function StatusMark({ visited, wished }: { visited: boolean; wished: boolean }) {
+type Props = { visited: boolean; wished: boolean; planned: boolean };
+
+/**
+ * Told apart by shape as well as colour: a dot for visited, a star for the wishlist, or both together. A city that is
+ * neither gets a flag if a planned trip stops there, and otherwise a speck.
+ */
+export function StatusMark({ visited, wished, planned }: Props) {
+  const isBlank = !visited && !wished;
   return (
     <svg viewBox="0 0 16 16" className="size-5 shrink-0 self-center overflow-visible" aria-hidden="true">
       {wished && (
@@ -21,7 +27,13 @@ export function StatusMark({ visited, wished }: { visited: boolean; wished: bool
           className="fill-visited stroke-ink"
         />
       )}
-      {!visited && !wished && <circle cx="8" cy="8" r="2" strokeWidth="1.25" className="fill-paper stroke-muted" />}
+      {isBlank && planned && (
+        <g strokeLinecap="round" strokeLinejoin="round" className="fill-wished stroke-ink">
+          <path d={FLAG.pole} strokeWidth="2" />
+          <path d={FLAG.cloth} strokeWidth="1.5" />
+        </g>
+      )}
+      {isBlank && !planned && <circle cx="8" cy="8" r="2" strokeWidth="1.25" className="fill-paper stroke-muted" />}
     </svg>
   );
 }

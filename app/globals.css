@@ -91,6 +91,6 @@
   @media (width >= 64rem) {
     grid-template:
       "header space panel" auto
-      "sheet space panel" minmax(0, 1fr) / clamp(20rem, 29vw, 26.5rem) minmax(0, 1fr) auto;
+      "sheet space panel" minmax(0, 1fr) / clamp(20rem, 29.5vw, 26.5rem) minmax(0, 1fr) auto;
   }
 }

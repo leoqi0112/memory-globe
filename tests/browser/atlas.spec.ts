@@ -20,7 +20,8 @@ test("lists the 12 cities with what has been recorded about each", async ({ page
   await expect(page.getByText(summary)).toBeVisible();
   await expect(page.getByRole("listitem")).toHaveCount(12);
   await expect(page.getByRole("button", { name: "Istanbul Türkiye Visited 2024" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Tokyo Japan Wishlist" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Tokyo Japan Wishlist Planned 2027" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Seoul South Korea Planned 2027", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "New York United States Wishlist Visited 2024" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Sydney Australia Visited", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Mumbai India", exact: true })).toBeVisible();
@@ -42,6 +43,21 @@ test("shows a chosen city and its record", async ({ page }) => {
   await expect(rowOf(page, "Istanbul")).not.toHaveAttribute("aria-current");
   await expect(page.getByRole("heading", { name: "Tokyo" })).toBeInViewport();
   await expect(page.getByText(/^Across the Pacific, stop 2 of 4, planned for April\s–\sMay 2027$/)).toBeVisible();
+});
+
+test("tells which cities a trip without a date will lead to", async ({ page }) => {
+  await page.goto("./");
+  await expect(page.getByText(summary)).toBeVisible();
+  const someday = {
+    ...{ id: "trip-someday", name: "Someday", status: "planned", start: null, end: null, notes: "", origin: "user" },
+    ...{ createdAt: "2026-01-02T03:04:05.000Z", updatedAt: "2026-01-02T03:04:05.000Z" },
+    stops: ["Q1156", "Q3130"].map((cityId) => ({ id: `stop-${cityId}`, cityId })),
+  };
+  await withDatabase(page, { trips: [someday] });
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Sydney Australia Planned Visited", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Mumbai India Planned", exact: true }).click();
+  await expect(page.getByText("Someday, stop 1 of 2, planned", { exact: true })).toBeVisible();
 });
 
 test("closes a city and returns to its row in the list", async ({ page }) => {

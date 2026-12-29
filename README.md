@@ -2,8 +2,9 @@
 
 An atlas of where you have been and where you want to go. It keeps everything in your own browser and sends nothing away.
 
-So far it shows twelve cities with sample travels on a globe, and flies to the one you choose. Routes, search and the
-journal are still to come.
+So far it shows twelve cities with sample travels on a globe, and flies to the one you choose. A paper plane draws the
+route of each trip: a whole line for one you have made, a dashed one for one you are planning. Search and the journal are
+still to come.
 
 ## Run it
 
@@ -50,7 +51,7 @@ BASE_URL=https://leoqi0112.github.io/memory-globe/ npm run test:browser   # test
 | `src/data`           | The curated cities and the sample travels, which are added once to each browser.          |
 | `src/storage`        | `AtlasRepository`, the one interface the app saves through, and its two engines.          |
 | `src/features/atlas` | The screens and the state behind them.                                                    |
-| `src/features/globe` | The globe and the sky behind it: how they look, and where the camera goes.                |
+| `src/features/globe` | The globe, its routes and the sky: how they look, and where camera and planes go.         |
 | `app`                | The page, its fonts, its colours and its layout.                                          |
 | `scripts`            | Packs the outlines of the land and draws the clouds. Only needed to change either.        |
 

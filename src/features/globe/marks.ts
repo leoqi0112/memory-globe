@@ -12,6 +12,9 @@ function starPath(x: number, y: number, outer: number, inner: number): string {
   return `M${corners.join("L")}Z`;
 }
 
+/** The flag that marks a stop on a trip to come, in the same square as the star: its pole and its cloth. */
+export const FLAG = { pole: "M4.5 14.5V2.75", cloth: "M4.5 2.75C7 1.5 9 4.25 12.75 2.75V8.75C9 10.25 7 7.5 4.5 8.75Z" };
+
 /** The pictures the globe's style asks for by name, because MapLibre has no such shapes of its own. */
 const PICTURES = {
   star(pen, colour) {
@@ -21,6 +24,30 @@ const PICTURES = {
     outline(pen, star, colour("ink"), 2.25);
     pen.fillStyle = colour("wished");
     pen.fill(star);
+  },
+  flag(pen, colour) {
+    const [pole, cloth] = [new Path2D(FLAG.pole), new Path2D(FLAG.cloth)];
+    pen.translate(4, 4);
+    outline(pen, pole, colour("paper"), 4.75);
+    outline(pen, cloth, colour("paper"), 4.25);
+    outline(pen, pole, colour("ink"), 2);
+    outline(pen, cloth, colour("ink"), 1.5);
+    pen.fillStyle = colour("wished");
+    pen.fill(cloth);
+  },
+  /** A paper plane seen from above, on its way up. */
+  plane(pen, colour) {
+    const [sheet, fold] = [
+      new Path2D("M0-12 9 8 2.6 6.2 0 9.8-2.6 6.2-9 8Z"),
+      new Path2D("M0-12 2.6 6.2 0 9.8-2.6 6.2Z"),
+    ];
+    pen.translate(14, 15);
+    outline(pen, sheet, colour("ink"), 2.5);
+    pen.fillStyle = colour("paper");
+    pen.fill(sheet);
+    pen.fillStyle = colour("cloud-shade");
+    pen.fill(fold);
+    outline(pen, new Path2D("M2.6 6.2 0-11-2.6 6.2"), colour("ink"), 0.9);
   },
   /** The short lines that a comic draws around something to look at. */
   burst(pen, colour) {
@@ -37,7 +64,7 @@ const PICTURES = {
   transparent() {},
 } satisfies Record<string, Draw>;
 
-const SIZES: Record<keyof typeof PICTURES, number> = { star: 24, burst: 56, transparent: 14 };
+const SIZES: Record<keyof typeof PICTURES, number> = { star: 24, flag: 24, plane: 28, burst: 56, transparent: 14 };
 
 function outline(pen: CanvasRenderingContext2D, shape: Path2D, colour: string, width: number) {
   pen.lineCap = pen.lineJoin = "round";

@@ -32,13 +32,18 @@ export function outlineOf(radius: number, windowHeight: number): number {
   return radius / Math.sqrt(1 + (2 * radius) / (CAMERA_DISTANCE * windowHeight));
 }
 
+/** How high the camera is above a globe of this radius, when that radius counts as one. */
+export function cameraHeight(radius: number, windowHeight: number): number {
+  return (CAMERA_DISTANCE * windowHeight) / radius;
+}
+
 /** Whether a place is on the side of the globe that faces the camera, when `centre` is in the middle of the view. */
 export function facesCamera(place: Place, centre: Place, radius: number, windowHeight: number): boolean {
   const rad = Math.PI / 180;
   const cosine =
     Math.sin(place.lat * rad) * Math.sin(centre.lat * rad) +
     Math.cos(place.lat * rad) * Math.cos(centre.lat * rad) * Math.cos((place.lng - centre.lng) * rad);
-  return cosine > radius / (radius + CAMERA_DISTANCE * windowHeight);
+  return cosine > 1 / (1 + cameraHeight(radius, windowHeight));
 }
 
 export function sameFrame(a: Frame, b: Frame): boolean {

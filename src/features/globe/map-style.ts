@@ -117,12 +117,12 @@ export function mapStyle(colour: (name: string) => string): StyleSpecification {
         },
       },
 
-      // The same marks as in the list: a dot for visited, a star for the wishlist, both together, or a speck.
+      // The same marks as in the list: a dot for visited, a star for the wishlist, both together, a flag, or a speck.
       {
         id: "specks",
         type: "circle",
         source: "cities",
-        filter: ["!", ["any", ["get", "visited"], ["get", "wished"]]],
+        filter: ["!", ["any", ["get", "visited"], ["get", "wished"], ["get", "planned"]]],
         paint: {
           "circle-radius": 2.5,
           "circle-color": colour("paper"),
@@ -136,6 +136,13 @@ export function mapStyle(colour: (name: string) => string): StyleSpecification {
         source: "cities",
         filter: ["get", "chosen"],
         layout: { "icon-image": "burst", "icon-allow-overlap": true, "icon-ignore-placement": true },
+      },
+      {
+        id: "flags",
+        type: "symbol",
+        source: "cities",
+        filter: ["all", ["get", "planned"], ["!", ["any", ["get", "visited"], ["get", "wished"]]]],
+        layout: { "icon-image": "flag", "icon-allow-overlap": true, "icon-ignore-placement": true },
       },
       {
         id: "stars",
@@ -183,7 +190,16 @@ export function mapStyle(colour: (name: string) => string): StyleSpecification {
           "text-justify": "auto",
           "text-line-height": 1,
           "text-padding": 1,
-          "symbol-sort-key": ["case", ["get", "chosen"], 0, ["get", "visited"], 1, ["get", "wished"], 2, 3],
+          "symbol-sort-key": [
+            "case",
+            ["get", "chosen"],
+            0,
+            ["get", "visited"],
+            1,
+            ["any", ["get", "wished"], ["get", "planned"]],
+            2,
+            3,
+          ],
         },
         paint: {
           "text-color": colour("ink"),

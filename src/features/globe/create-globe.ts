@@ -3,16 +3,29 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import type { CityEntry } from "@/domain/atlas";
 import type { City } from "@/domain/city";
 import type { CityId } from "@/domain/ids";
+import type { Trip } from "@/domain/trip";
 import { celLayer } from "./cel-layer";
 import { mapStyle } from "./map-style";
 import { drawPicture, PIXEL_RATIO } from "./marks";
+import { advance, isMoving, land, type Plane, planesFor, visit } from "./planes";
+import { routeLayer, type Viewpoint } from "./route-layer";
+import { type Route, routesOf, vectorOf } from "./routes";
 import { moveClouds } from "./sky";
-import { type Frame, facesCamera, outlineOf, radiusForOutline, radiusForZoom, sameFrame, zoomForRadius } from "./view";
+import {
+  cameraHeight,
+  type Frame,
+  facesCamera,
+  outlineOf,
+  radiusForOutline,
+  radiusForZoom,
+  sameFrame,
+  zoomForRadius,
+} from "./view";
 
 maplibregl.setWorkerUrl(new URL("maplibre-gl/dist/maplibre-gl-worker.mjs", import.meta.url).toString());
 
 export type Globe = {
-  setCities: (entries: CityEntry[]) => void;
+  setCities: (entries: CityEntry[], trips: Trip[]) => void;
   /** Flies to a city, or back to the whole globe when it is null, and keeps it in the middle of the free space. */
   show: (id: CityId | null) => void;
   setFrame: (frame: Frame) => void;
@@ -53,6 +66,8 @@ const STEPS: Record<string, [number, number]> = {
 export function createGlobe(container: HTMLElement, sky: HTMLElement, firstFrame: Frame, events: GlobeEvents): Globe {
   let frame = firstFrame;
   let entries: CityEntry[] = [];
+  let routes: Route[] = [];
+  let planes: Plane[] = [];
   /** The city that the camera shows or is flying to, and how large the globe is then. Null is the whole globe. */
   let aim: { city: City; radius: number } | null = null;
   /** Whether a person has moved the globe themselves since then. */
@@ -124,13 +139,14 @@ export function createGlobe(container: HTMLElement, sky: HTMLElement, firstFrame
   function put(shown: CityEntry[], named: boolean) {
     void map.getSource<maplibregl.GeoJSONSource>("cities")?.setData({
       type: "FeatureCollection",
-      features: shown.map(({ city, visits, wished }) => ({
+      features: shown.map(({ city, visits, wished, planned }) => ({
         type: "Feature",
         properties: {
           id: city.id,
           name: named ? city.name : "",
           visited: visits.length > 0,
           wished,
+          planned,
           chosen: city.id === aim?.city.id,
         },
         geometry: { type: "Point", coordinates: [city.lng, city.lat] },
@@ -138,9 +154,23 @@ export function createGlobe(container: HTMLElement, sky: HTMLElement, firstFrame
     });
   }
 
+  /** A plane draws the line of its route the first time it flies, so it waits until the globe is there to be seen. */
+  function launch() {
+    if (!isReady) return;
+    planes = planesFor(routes, planes, performance.now() + 500);
+    map.triggerRepaint();
+  }
+
+  function movePlanes(now: number) {
+    for (const plane of planes) calm.matches ? land(plane) : advance(plane, now, turning !== 0);
+    if (planes.some((plane) => isMoving(plane, now))) map.triggerRepaint();
+    return planes;
+  }
+
   // This happens again when the browser gives the graphics back, and by then it has forgotten the layer.
   map.on("style.load", () => {
     map.addLayer(celLayer(whereabouts, colour), "specks");
+    map.addLayer(routeLayer(viewpoint, movePlanes, colour), "specks");
     void draw();
   });
   map.setMissingStyleImageResolver((id) => {
@@ -150,6 +180,7 @@ export function createGlobe(container: HTMLElement, sky: HTMLElement, firstFrame
   let isReady = false;
   map.once("load", () => {
     isReady = true;
+    launch();
     events.onReady();
   });
   map.on("error", ({ error }) => {
@@ -235,11 +266,9 @@ export function createGlobe(container: HTMLElement, sky: HTMLElement, firstFrame
   function fly() {
     const view = viewFrom(map.getCenter().lng);
     const halfway = map.getCenter().distanceTo(maplibregl.LngLat.convert(view.center)) / HALF_WAY_ROUND;
-    map.flyTo({
-      ...view,
-      padding: frame,
-      duration: 800 + 2000 * Math.sqrt(halfway),
-    });
+    const duration = 800 + 2000 * Math.sqrt(halfway);
+    map.flyTo({ ...view, padding: frame, duration });
+    return duration;
   }
 
   function radiusNow() {
@@ -249,6 +278,16 @@ export function createGlobe(container: HTMLElement, sky: HTMLElement, firstFrame
   function whereabouts() {
     const { x, y } = map.project(map.getCenter());
     return { x, y, radius: outlineOf(radiusNow(), frame.height) };
+  }
+
+  function viewpoint(): Viewpoint {
+    const size = radiusNow();
+    return {
+      ...whereabouts(),
+      size,
+      camera: vectorOf(map.getCenter()),
+      height: cameraHeight(size, frame.height),
+    };
   }
 
   /** Seen from a camera that circles the globe, whatever lies behind it passes the other way. */
@@ -287,8 +326,13 @@ export function createGlobe(container: HTMLElement, sky: HTMLElement, firstFrame
   });
 
   return {
-    setCities(next) {
+    setCities(next, trips) {
       entries = next;
+      routes = routesOf(
+        trips,
+        next.map(({ city }) => city),
+      );
+      launch();
       void draw();
     },
     show(id) {
@@ -299,7 +343,9 @@ export function createGlobe(container: HTMLElement, sky: HTMLElement, firstFrame
       aim = city && { city, radius: Math.max(900, frame.height * 1.2, radiusNow()) };
       moved = false;
       void draw();
-      fly();
+      const duration = fly();
+      // The camera should be there when they land.
+      if (city) for (const plane of planes) visit(plane, city.id, performance.now() + duration / 2);
     },
     setFrame(next) {
       if (sameFrame(frame, next)) return;

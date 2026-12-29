@@ -1,116 +1,16 @@
 import type { Page } from "@playwright/test";
-import { choose, expect, rowOf, test } from "./fixtures";
-
-type Point = { x: number; y: number };
+import { choose, expect, rowOf, test, withDatabase } from "./fixtures";
+import { look, overlays, type Point } from "./look";
 
 async function openAtlas(page: Page) {
   await page.goto("./");
   await expect(page.locator("[data-state]")).toHaveAttribute("data-state", "ready");
 }
 
-const overlays = (page: Page) => [
-  page.locator("header"),
-  page.locator("[data-part=list]"),
-  page.getByRole("region", { name: "Selected city" }),
-];
-
-/**
- * To the browser, the globe is one picture, so the tests look at that picture. This finds the dots of the visited
- * cities in it, where the name next to each one is, and which one has the lines of the chosen city around it. It also
- * finds the stars of the wishlist and counts the pixels of the land, the ice, the beaches, the coast, the islets and
- * the shadow.
- */
-async function look(page: Page) {
-  const png = await page.screenshot({ scale: "css", mask: overlays(page), maskColor: "#000000" });
-  return page.evaluate(
-    async (data) => {
-      const image = new Image();
-      image.src = data;
-      await image.decode();
-      const canvas = Object.assign(document.createElement("canvas"), { width: image.width, height: image.height });
-      const context = canvas.getContext("2d", { willReadFrequently: true }) as CanvasRenderingContext2D;
-      context.drawImage(image, 0, 0);
-      const pixels = context.getImageData(0, 0, image.width, image.height).data;
-
-      const theme = getComputedStyle(document.documentElement);
-      const read = (name: string) => {
-        context.fillStyle = theme.getPropertyValue(`--color-${name}`);
-        context.fillRect(0, 0, 1, 1);
-        return [...context.getImageData(0, 0, 1, 1).data.subarray(0, 3)];
-      };
-      const [visited, wished, ink, paper] = [read("visited"), read("wished"), read("ink"), read("paper")] as const;
-      const [land, ice, beach, shade] = [read("land"), read("ice"), read("beach"), read("shade")] as const;
-      const [sea, shallows] = [read("sea"), read("shallows")] as const;
-      const shadow = land.map((value, i) => (value * (shade[i] as number)) / 255);
-
-      /** Whether a pixel has nearly this colour. The edges of everything are mixed with what lies next to them. */
-      const is = (colour: number[], x: number, y: number, tolerance = 40) => {
-        const start = (Math.round(y) * image.width + Math.round(x)) * 4;
-        return colour.every((value, i) => Math.abs((pixels[start + i] ?? 0) - value) < tolerance);
-      };
-
-      /** The middle of every spot of this colour that is no larger than a mark. */
-      const spotsOf = (colour: number[]) => {
-        const found: { x: number; y: number; size: number }[] = [];
-        for (let y = 0; y < image.height; y++)
-          for (let x = 0; x < image.width; x++) {
-            if (!is(colour, x, y)) continue;
-            const near = found.find((spot) => Math.hypot(spot.x - x, spot.y - y) < 9);
-            if (!near) found.push({ x, y, size: 1 });
-            else {
-              near.size++;
-              near.x += (x - near.x) / near.size;
-              near.y += (y - near.y) / near.size;
-            }
-          }
-        return found.filter(({ size }) => size > 12);
-      };
-
-      const seen = { land: 0, ice: 0, beach: 0, coast: 0, islets: 0, shadow: 0 };
-      for (let y = 7; y < image.height - 7; y++)
-        for (let x = 7; x < image.width - 7; x++) {
-          if (is(land, x, y, 5)) seen.land++;
-          if (is(ice, x, y, 2)) seen.ice++;
-          if (is(beach, x, y, 12)) seen.beach++;
-          if (is(shadow, x, y, 5)) seen.shadow++;
-          // Something dark with sand on one side and shallows on the other.
-          const isDark = (pixels[(y * image.width + x) * 4 + 1] as number) < 150;
-          if (isDark && [3, -3].some((step) => is(beach, x + step, y) && is(shallows, x - step, y))) seen.coast++;
-          // Shallows by themselves in the open sea.
-          if (is(shallows, x, y, 12) && [7, -7].every((step) => is(sea, x + step, y, 12) && is(sea, x, y + step, 12)))
-            seen.islets++;
-        }
-
-      const dots = spotsOf(visited).map((dot) => {
-        /** Counts the pixels of letters: ink with white right beside it. */
-        const lettersFrom = (left: number) => {
-          let letters = 0;
-          for (let y = dot.y - 7; y < dot.y + 7; y++)
-            for (let x = left; x < left + 45; x++)
-              if (is(ink, x, y) && (is(paper, x - 2, y) || is(paper, x + 2, y))) letters++;
-          return letters;
-        };
-        const [right, left] = [lettersFrom(dot.x + 15), lettersFrom(dot.x - 60)];
-        const lines = Array.from({ length: 8 }, (_, i) => (i * Math.PI) / 4).filter((angle) =>
-          is(ink, dot.x + 19 * Math.cos(angle), dot.y + 19 * Math.sin(angle)),
-        );
-        return {
-          x: dot.x,
-          y: dot.y,
-          name: Math.max(right, left) > 40 ? { x: dot.x + (right > left ? 36 : -36), y: dot.y } : null,
-          chosen: lines.length > 6,
-        };
-      });
-      return { dots, stars: spotsOf(wished).length, ...seen };
-    },
-    `data:image/png;base64,${png.toString("base64")}`,
-  );
-}
-
 const dots = async (page: Page) => (await look(page)).dots;
 
-/** The middle of the part of the window that no overlay covers. */
-async function middleOfFreeSpace(page: Page): Promise<Point> {
+/** The middle of the part of the window that no overlay covers, and the radius of the whole globe in it. */
+async function middleOfFreeSpace(page: Page): Promise<Point & { radius: number }> {
   const window = page.viewportSize() as { width: number; height: number };
   const [header, list, panel] = await Promise.all(
     overlays(page).map(async (overlay) => ((await overlay.isVisible()) ? overlay.boundingBox() : null)),
@@ -118,21 +18,27 @@ async function middleOfFreeSpace(page: Page): Promise<Point> {
   const sheet = list ?? panel;
   if (!header || !sheet) throw new Error("the page has no header or no list");
   // Side by side on a wide screen, where a line two pixels wide follows the list, or one above the other on a phone.
-  return sheet.width < window.width
-    ? { x: (sheet.x + sheet.width + 2 + (list && panel ? panel.x : window.width)) / 2, y: window.height / 2 }
-    : { x: window.width / 2, y: (header.height + sheet.y) / 2 };
+  const isWide = sheet.width < window.width;
+  const [left, right] = isWide
+    ? [sheet.x + sheet.width + 2, list && panel ? panel.x : window.width]
+    : [0, window.width];
+  const [top, bottom] = isWide ? [0, window.height] : [header.height, sheet.y];
+  return { x: (left + right) / 2, y: (top + bottom) / 2, radius: 0.45 * Math.min(right - left, bottom - top) };
 }
 
 const picture = (page: Page) => page.screenshot({ mask: overlays(page) });
 
-/** Waits until the globe looks the same half a second later. */
+/** Waits until the globe looks the same half a second later. A plane that is on its way flies to the end first. */
 async function expectStillness(page: Page) {
   await expect
-    .poll(async () => {
-      const before = await picture(page);
-      await page.waitForTimeout(500);
-      return before.equals(await picture(page));
-    })
+    .poll(
+      async () => {
+        const before = await picture(page);
+        await page.waitForTimeout(500);
+        return before.equals(await picture(page));
+      },
+      { timeout: 20_000 },
+    )
     .toBe(true);
 }
 
@@ -159,24 +65,100 @@ async function findCairo(page: Page) {
 
 test("marks the visited cities on the globe and names them", async ({ page }) => {
   await openAtlas(page);
-  // New York, London, Paris, Istanbul, Cairo and Cape Town. On a phone, London and Paris run together.
-  await expect.poll(async () => (await dots(page)).length).toBeGreaterThanOrEqual(5);
-  expect((await dots(page)).length).toBeLessThanOrEqual(6);
+  // London, Paris, Istanbul, Cairo and Cape Town. New York has a star as well, and its dot is only a small one inside.
+  await expect.poll(async () => (await dots(page)).length).toBe(5);
   await expect.poll(async () => (await dots(page)).filter(({ name }) => name).length).toBeGreaterThanOrEqual(4);
 });
 
 test("draws land, ice, coasts and islets, the shadow, and a star for each city on the wishlist", async ({ page }) => {
   await openAtlas(page);
   // New York and Buenos Aires. Mexico City lies so close to the edge that it only shows on a phone.
-  await expect.poll(async () => (await look(page)).stars).toBeGreaterThanOrEqual(2);
+  await expect.poll(async () => (await look(page)).stars.length).toBeGreaterThanOrEqual(2);
   const { stars, land, ice, beach, coast, islets, shadow } = await look(page);
-  expect(stars).toBeLessThanOrEqual(3);
+  expect(stars.length).toBeLessThanOrEqual(3);
   expect(land).toBeGreaterThan(10_000);
   expect(ice).toBeGreaterThan(150);
   expect(beach).toBeGreaterThan(400);
   expect(coast).toBeGreaterThan(200);
   expect(islets).toBeGreaterThan(50);
   expect(shadow).toBeGreaterThan(2000);
+});
+
+test("joins the stops of a trip, with a whole line if it was made and with dashes if it is planned", async ({
+  page,
+}) => {
+  await openAtlas(page);
+  await expect.poll(async () => (await look(page)).dashes.length).toBeGreaterThan(10);
+  const { line, dashes } = await look(page);
+  expect(line).toBeGreaterThan(60);
+  // From here, most of the way from Tokyo to Mexico City lies behind the globe.
+  const middle = await middleOfFreeSpace(page);
+  expect(dashes.filter((dash) => distance(dash, middle) < 0.9 * middle.radius)).toEqual([]);
+
+  await choose(page, "Istanbul");
+  await expectDotInTheMiddle(page);
+  const legs = async (which: (dot: { chosen: boolean }) => boolean) =>
+    (await dots(page)).filter(which).map((dot) => dot.legs);
+  expect(await legs(({ chosen }) => chosen)).toEqual([2]);
+  // Cairo is the last stop.
+  expect(await legs(({ chosen }) => !chosen)).toEqual([1]);
+  await choose(page, "Cape Town");
+  await expectDotInTheMiddle(page);
+  expect(await legs(({ chosen }) => chosen)).toEqual([0]);
+});
+
+test("lays a paper plane on a route, and it points the way", async ({ page }) => {
+  await openAtlas(page);
+  await expect.poll(async () => (await dots(page)).length).toBe(5);
+  // From north to south: London, Paris, Istanbul and so on.
+  const { dots: found, planes } = await look(page);
+  const [, paris, istanbul] = found;
+  if (!paris || !istanbul) throw new Error("some cities have gone");
+  const halfway = { x: (paris.x + istanbul.x) / 2, y: (paris.y + istanbul.y) / 2 };
+  const [plane] = planes.filter((candidate) => distance(candidate, halfway) < 40);
+  const ahead = Math.atan2(istanbul.y - paris.y, istanbul.x - paris.x);
+  expect(Math.abs((plane?.heading ?? Number.NaN) - ahead)).toBeLessThan(0.3);
+});
+
+test("shows whole routes and planes at rest to whoever prefers less movement", async ({ page }) => {
+  await openAtlas(page);
+  await expect.poll(async () => (await look(page)).line).toBeGreaterThan(60);
+  const before = await look(page);
+  await page.waitForTimeout(700);
+  const after = await look(page);
+  for (const what of ["line", "dashes", "planes"] as const) expect(after[what]).toEqual(before[what]);
+});
+
+test("puts a flag where a planned trip stops, unless the city already has a star or a dot", async ({ page }) => {
+  await openAtlas(page);
+  await choose(page, "Seoul");
+  const middle = await middleOfFreeSpace(page);
+  await expect.poll(async () => (await look(page)).flags.map((flag) => distance(flag, middle) < 6)).toEqual([true]);
+  // Tokyo is a stop on the same trip, and on the wishlist.
+  expect((await look(page)).stars).toHaveLength(1);
+});
+
+test("keeps the way back and a second way there apart, and leaves a gap where a city is unknown", async ({ page }) => {
+  await openAtlas(page);
+  const trip = (id: string, status: string, cities: string[]) => ({
+    ...{ id: `trip-sample-${id}`, name: id, status, start: null, end: null, notes: "", origin: "user" },
+    ...{ createdAt: "2026-01-02T03:04:05.000Z", updatedAt: "2026-01-02T03:04:05.000Z" },
+    stops: cities.map((cityId, i) => ({ id: `stop-${id}-${i}`, cityId })),
+  });
+  // In place of the sample trips: Paris, Istanbul and both again, then from Seoul over some unknown city to Tokyo.
+  const trips = [
+    trip("london-to-cairo", "completed", ["Q90", "Q406", "Q90", "Q406"]),
+    trip("across-the-pacific", "planned", ["Q8684", "Q404", "Q1490"]),
+  ];
+  await withDatabase(page, { trips });
+  await openAtlas(page);
+  await choose(page, "Istanbul");
+  await expectDotInTheMiddle(page);
+  expect((await dots(page)).filter(({ chosen }) => chosen).map(({ legs }) => legs)).toEqual([3]);
+
+  await choose(page, "Seoul");
+  await expect.poll(async () => (await look(page)).flags.length).toBe(1);
+  expect((await look(page)).dashes).toEqual([]);
 });
 
 test("brings a chosen city to the middle of the free space, also after the window has changed", async ({ page }) => {
@@ -356,7 +338,8 @@ test("is still seen whole when the window shrinks after someone has turned it", 
   await page.mouse.move(x + 30, y, { steps: 5 });
   await page.mouse.up();
   await page.setViewportSize(isMobile ? { width: 320, height: 568 } : { width: 720, height: 900 });
-  await expect.poll(async () => (await dots(page)).length).toBeGreaterThanOrEqual(5);
+  // On the smaller globe, Paris covers half of London.
+  await expect.poll(async () => (await dots(page)).length).toBeGreaterThanOrEqual(4);
 });
 
 test("can be turned from the keyboard, after the list", async ({ page }) => {
@@ -413,6 +396,38 @@ test.describe("with movement", () => {
     await expectDotInTheMiddle(page);
   });
 
+  test("lets a plane draw the line of a trip once the globe is there", async ({ page }) => {
+    await openAtlas(page);
+    let before = await look(page);
+    // While the globe fades in, nothing has its own colours yet.
+    const cities = async () => {
+      before = await look(page);
+      return before.dots.length;
+    };
+    await expect.poll(cities, { intervals: [10] }).toBe(5);
+    await page.waitForTimeout(5000);
+    const after = await look(page);
+    expect(after.line).toBeGreaterThan(60);
+    expect(before.line).toBeLessThan(after.line / 2);
+    expect(before.dashes.length).toBeLessThan(after.dashes.length / 2);
+  });
+
+  test("sends a plane to a chosen city and on to the next stop, where it rests", async ({ page }) => {
+    await openAtlas(page);
+    await page.keyboard.press("Shift");
+    await expectStillness(page);
+    await choose(page, "Istanbul");
+    /** The planes in sight, by whether they are south of Istanbul, on the way to Cairo. */
+    const planesBeyond = async () => {
+      const { dots: found, planes } = await look(page);
+      const istanbul = found.find(({ chosen }) => chosen);
+      return istanbul ? planes.map(({ y }) => y > istanbul.y) : [];
+    };
+    await expect.poll(planesBeyond, { intervals: [10] }).toEqual([true]);
+    await expectStillness(page);
+    expect(await planesBeyond()).toEqual([false]);
+  });
+
   test("stops turning when someone asks for less movement", async ({ page }) => {
     await openAtlas(page);
     await page.emulateMedia({ reducedMotion: "reduce" });
@@ -435,7 +450,7 @@ test.describe("with movement", () => {
 test.describe("when the browser takes the graphics away", () => {
   // The app does add it again, as the end of the test shows.
   test.use({
-    expectedConsole: [/^warning: Custom layer with id 'cel' cannot be restored .* You will need to re-add it/],
+    expectedConsole: [/^warning: Custom layer with id '(cel|routes)' cannot be restored .* You will need to re-add it/],
   });
 
   test("says so, and recovers when it gives them back", async ({ page }) => {
@@ -453,7 +468,10 @@ test.describe("when the browser takes the graphics away", () => {
     await graphics.evaluate((extension) => extension?.restoreContext());
     await expect(page.getByText(/^Your browser has paused the globe/)).toHaveCount(0);
     await expectDotInTheMiddle(page);
-    expect((await look(page)).shadow).toBeGreaterThan(200);
+    const { shadow, line, planes } = await look(page);
+    expect(shadow).toBeGreaterThan(200);
+    expect(line).toBeGreaterThan(200);
+    expect(planes).toHaveLength(1);
   });
 });
 

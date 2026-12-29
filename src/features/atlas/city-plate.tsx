@@ -4,6 +4,7 @@ import { formatCoordinates, formatPlace } from "@/domain/city";
 import { formatDateRange } from "@/domain/dates";
 import { findStop, type Trip } from "@/domain/trip";
 import type { Visit } from "@/domain/visit";
+import { RouteMark } from "./route-mark";
 
 /** The selected city and what has been recorded about it. */
 export function CityPlate({ entry, trips }: { entry: CityEntry; trips: Trip[] }) {
@@ -39,10 +40,13 @@ export function CityPlate({ entry, trips }: { entry: CityEntry; trips: Trip[] })
       </p>
 
       {planned.map(({ trip, stop, position }) => (
-        <p key={stop.id} className="mt-3 text-balance text-[0.9375rem] text-muted">
-          {trip.name}, stop {position} of {trip.stops.length}
-          {trip.start && `, planned for ${formatDateRange(trip.start, trip.end)}`}
-        </p>
+        <div key={stop.id} className="mt-3 flex items-baseline gap-2 text-[0.9375rem] text-muted">
+          <RouteMark isPlanned />
+          <p className="text-balance">
+            {trip.name}, stop {position} of {trip.stops.length}
+            {trip.start ? `, planned for ${formatDateRange(trip.start, trip.end)}` : ", planned"}
+          </p>
+        </div>
       ))}
 
       {visits.length > 0 && (
@@ -64,9 +68,12 @@ function VisitEntry({ visit, trips }: { visit: Visit; trips: Trip[] }) {
         <p>{visit.start ? formatDateRange(visit.start, visit.end) : "Date not recorded"}</p>
         {visit.rating !== null && <p>Rated {visit.rating} out of 5</p>}
         {stop && (
-          <p>
-            {stop.trip.name}, stop {stop.position} of {stop.trip.stops.length}
-          </p>
+          <div className="flex items-baseline gap-2">
+            <RouteMark isPlanned={stop.trip.status === "planned"} />
+            <p>
+              {stop.trip.name}, stop {stop.position} of {stop.trip.stops.length}
+            </p>
+          </div>
         )}
       </div>
       {visit.note && (

@@ -72,7 +72,7 @@ export function AtlasShell() {
 
       {selected && <CityPanel ref={panel} entry={selected} trips={atlas.trips} onClose={deselect} />}
 
-      <Globe entries={entries} selection={selection} onSelect={select} />
+      <Globe entries={entries} trips={atlas.trips} selection={selection} onSelect={select} />
     </main>
   );
 }
