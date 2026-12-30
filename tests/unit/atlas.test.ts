@@ -118,13 +118,14 @@ describe("the index", () => {
     expect(entry({ ...EMPTY, visits }, "Q90").latestYear).toBe(2024);
   });
 
-  it("counts visits and wishes that have no city to appear under", () => {
+  it("counts visits, wishes and stops that have no city to appear under", () => {
     const atlas = {
       ...EMPTY,
       visits: [aVisit(), aVisit({ id: "visit-2", cityId: "Q404" })],
       wishes: [aWish({ cityId: "Q404" }), aWish({ cityId: "Q90" })],
+      trips: [aTrip(), aTrip({ id: "trip-2", stops: [{ id: "stop-9", cityId: "Q404" }] })],
     };
-    expect(countWithoutCity(atlas, buildIndex(CURATED_CITIES, atlas))).toBe(2);
+    expect(countWithoutCity(atlas, buildIndex(CURATED_CITIES, atlas))).toBe(3);
   });
 
   it("lists a city twice for a trip that passes through it twice", () => {
@@ -150,6 +151,80 @@ describe("the index", () => {
       planned: true,
       plannedYear: 2027,
     });
+  });
+});
+
+describe("a trip that was made", () => {
+  const made = (change: Partial<Trip> = {}) =>
+    aTrip({ status: "completed", start: "2024-10-04", end: "2024-10-21", ...change });
+  const inParis = (visits: Visit[], ...trips: Trip[]) => entry({ ...EMPTY, visits, trips }, "Q90");
+
+  it("counts as a visit to each of its stops, always under the same id", () => {
+    const { visits, latestYear } = inParis([], made());
+    expect(visits).toHaveLength(1);
+    expect(visits[0]).toMatchObject({ id: "visit-stop-2", cityId: "Q90", stopId: "stop-2", start: null, note: "" });
+    expect(Visit.safeParse(visits[0]).success).toBe(true);
+    // The visit has no date, but the trip has.
+    expect(latestYear).toBe(2024);
+    expect(inParis([], made())).toEqual(inParis([], made()));
+  });
+
+  it("does not count while it is only planned, or for cities that it does not stop at", () => {
+    expect(inParis([], made({ status: "planned" })).visits).toEqual([]);
+    expect(entry({ ...EMPTY, trips: [made()] }, "Q1490").visits).toEqual([]);
+  });
+
+  it("does not count twice where a visit is recorded that belongs to it", () => {
+    const own = aVisit({ stopId: "stop-2" });
+    expect(inParis([own], made()).visits).toEqual([own]);
+  });
+
+  it.each([
+    ["was at that time", { start: "2024-10-07", end: "2024-10-11" }, true],
+    ["was in that month, as far as anyone remembers", { start: "2024-10", end: null }, true],
+    ["began before it did", { start: "2024-09-28", end: "2024-10-05" }, true],
+    ["was at another time", { start: "2024-11-01", end: null }, false],
+    ["has a note, but no date", { start: null, end: null }, false],
+    ["is all but empty", { start: null, end: null, note: " ", rating: null }, true],
+    ["belongs to another trip", { start: "2024-10-07", stopId: "stop-9" as const }, false],
+  ])("knows whether a visit that %s is the same one", (_, change, isSame) => {
+    const other = made({ id: "trip-2", start: null, end: null, stops: [{ id: "stop-9", cityId: "Q90" }] });
+    const visit = aVisit({ note: "Rain", ...change });
+    const { visits } = inParis([visit], made(), ...(visit.stopId ? [other] : []));
+    expect(visits.map(({ id, stopId }) => [id, stopId])).toEqual(
+      isSame
+        ? [["visit-1", "stop-2"]]
+        : expect.arrayContaining([
+            ["visit-1", visit.stopId],
+            ["visit-stop-2", "stop-2"],
+          ]),
+    );
+  });
+
+  it("matches the visits to its stops in order when it comes through a city twice", () => {
+    const trip = made({
+      stops: [
+        { id: "stop-1", cityId: "Q90" },
+        { id: "stop-2", cityId: "Q84" },
+        { id: "stop-3", cityId: "Q90" },
+      ],
+    });
+    const visits = [aVisit({ id: "visit-b", start: "2024-10-20" }), aVisit({ id: "visit-a", start: "2024-10-05" })];
+    expect(inParis(visits, trip).visits.map(({ id, stopId }) => [id, stopId])).toEqual([
+      ["visit-b", "stop-3"],
+      ["visit-a", "stop-1"],
+    ]);
+  });
+
+  it("puts a visit without a date where the trip was, among the others", () => {
+    const visits = [
+      aVisit({ id: "visit-later", start: "2025" }),
+      aVisit({ id: "visit-earlier", start: "2019" }),
+      aVisit({ id: "visit-undated", start: null }),
+    ];
+    const { visits: sorted, latestYear } = inParis(visits, made());
+    expect(sorted.map(({ id }) => id)).toEqual(["visit-later", "visit-stop-2", "visit-earlier", "visit-undated"]);
+    expect(latestYear).toBe(2025);
   });
 });
 

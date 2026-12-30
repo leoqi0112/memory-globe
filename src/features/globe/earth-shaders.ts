@@ -124,7 +124,8 @@ void main() {
     float far = length(at) / radius - 1.0;
     float lit = 0.5 + 0.5 * dot(normalize(at), normalize(vec2(-0.7, 0.72)));
     float strength = far < -0.02 ? 0.0 : exp(-max(far, 0.0) * 60.0) * 0.24 * lit * lit;
-    colour = vec4(vec3(0.36, 0.6, 0.95) * strength, 0);
+    // Light without any opacity would be enough for Chrome, but to Safari such a pixel is empty.
+    colour = vec4(vec3(0.36, 0.6, 0.95) * strength, strength);
     return;
   }
 

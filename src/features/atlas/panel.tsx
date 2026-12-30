@@ -1,19 +1,20 @@
-import { type ComponentProps, type Ref, useState } from "react";
+import { type ReactNode, type Ref, useState } from "react";
 import { useAtlas } from "./atlas-store";
-import { CityPlate } from "./city-plate";
 import { UnsavedNotice } from "./unsaved-notice";
 
-type Props = ComponentProps<typeof CityPlate> & {
+type Props = {
   ref: Ref<HTMLElement>;
+  label: string;
   /** Whatever was chosen last, to tell one choice from the next. */
   selection: object;
   /** Whether the search lies on top of it, as it does on a phone. */
   isCovered: boolean;
   onClose: () => void;
+  children: ReactNode;
 };
 
-/** The chosen city: beside the globe on a wide screen, below it on a phone, where it can also cover the globe. */
-export function CityPanel({ ref, selection, isCovered, onClose, ...plate }: Props) {
+/** The chosen city or trip: beside the globe on a wide screen, below it on a phone, where it can also cover the globe. */
+export function Panel({ ref, label, selection, isCovered, onClose, children }: Props) {
   const [largeFor, setLargeFor] = useState<object | null>(null);
   const isLarge = largeFor === selection;
   const isUnsaved = useAtlas((state) => state.isUnsaved);
@@ -21,7 +22,7 @@ export function CityPanel({ ref, selection, isCovered, onClose, ...plate }: Prop
   return (
     <section
       ref={ref}
-      aria-label="Selected city"
+      aria-label={label}
       // Focusable because it can scroll, which must also work from the keyboard.
       // biome-ignore lint/a11y/noNoninteractiveTabindex: see above
       tabIndex={0}
@@ -54,7 +55,7 @@ export function CityPanel({ ref, selection, isCovered, onClose, ...plate }: Prop
           </svg>
         </button>
       </div>
-      <CityPlate {...plate} />
+      {children}
       {isUnsaved && (
         <div className="above-globe sticky -bottom-5 z-10 -mx-5 -mb-5 px-5 pt-3 pb-4 lg:-bottom-9 lg:-mx-9 lg:-mb-9 lg:px-9 lg:pb-7">
           <UnsavedNotice />

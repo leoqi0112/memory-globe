@@ -78,7 +78,7 @@ test("works from the keyboard alone", async ({ page }) => {
   await expect(page.getByText(summary)).toBeVisible();
   await page.keyboard.press("Tab");
   await expect(searchField(page)).toBeFocused();
-  for (const name of ["Visited", "Wishlist", "Planned"]) {
+  for (const name of ["Cities", "Trips", "Timeline", "Visited", "Wishlist", "Planned"]) {
     await page.keyboard.press("Tab");
     await expect(page.getByRole("button", { name, exact: true })).toBeFocused();
   }

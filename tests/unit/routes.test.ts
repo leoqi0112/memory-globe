@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import { CURATED_CITIES } from "@/data/cities";
 import { SAMPLE_ATLAS } from "@/data/samples";
 import type { CityId } from "@/domain/ids";
-import { type Leg, pathBetween, routesOf, vectorOf } from "@/features/globe/routes";
+import { besidePlane, type Leg, pathBetween, pointOn, routesOf } from "@/features/globe/routes";
+import { dot, placeOf, SIGHT, vectorOf } from "@/features/globe/sphere";
 import { aTrip } from "./records";
 
 type Path = Pick<Leg, "start" | "ahead" | "left" | "angle" | "bow">;
@@ -62,6 +63,17 @@ describe("the path from one place to another", () => {
     }
   });
 
+  it("rises above the globe and bows to the left, but begins and ends on the ground", () => {
+    const leg = { from: "Q1", to: "Q2", ...pathBetween(equator, { lng: 60, lat: 0 }) } as Leg;
+    expectNearly(pointOn(leg, 0), vectorOf(equator));
+    expectNearly(pointOn(leg, 1), vectorOf({ lng: 60, lat: 0 }));
+    const [middle, flat] = [pointOn(leg, 0.5), pointOn(leg, 0.5, 0)];
+    expect(Math.hypot(...middle)).toBeCloseTo(1 + leg.rise);
+    expect(Math.hypot(...flat)).toBeCloseTo(1);
+    // North of the equator, which is the left on the way east.
+    expect(middle[1]).toBeGreaterThan(0.05);
+  });
+
   it("is none between a place and itself", () => {
     expect(pathBetween(cairo, cairo)).toBeNull();
     expect(pathBetween({ lng: 180, lat: 10 }, { lng: -180, lat: 10 })).toBeNull();
@@ -107,5 +119,51 @@ describe("the routes of trips", () => {
     expect(back).toBeCloseTo(first);
     expect(second).toBeGreaterThan(first * 1.3);
     expect(third).toBeGreaterThan(second * 1.3);
+  });
+});
+
+describe("the camera that goes along with a plane", () => {
+  const places = {
+    sanFrancisco: { lng: -122.42, lat: 37.77 },
+    dubai: { lng: 55.27, lat: 25.2 },
+    tokyo: { lng: 139.69, lat: 35.69 },
+    mexicoCity: { lng: -99.13, lat: 19.43 },
+    reykjavik: { lng: -21.94, lat: 64.15 },
+  };
+  const leg = (from: keyof typeof places, to: keyof typeof places) => path(places[from], places[to]) as Leg;
+  const steps = Array.from({ length: 101 }, (_, i) => i / 100);
+  /** How far it is from one longitude to another, in degrees. */
+  const between = (a: number, b: number) => Math.abs(((a - b + 540) % 360) - 180);
+
+  it("is above the stops when the plane is there, even far in the north", () => {
+    for (const [from, to] of [
+      ["tokyo", "mexicoCity"],
+      ["reykjavik", "tokyo"],
+    ] as const)
+      for (const [along, stop] of [
+        [0, places[from]],
+        [1, places[to]],
+      ] as const) {
+        const { lng, lat } = besidePlane(leg(from, to), along);
+        expect(between(lng, stop.lng)).toBeLessThan(0.001);
+        expect(lat).toBeCloseTo(stop.lat, 3);
+      }
+  });
+
+  it("turns evenly where the plane passes a pole, and still sees it", () => {
+    const overPole = leg("sanFrancisco", "dubai");
+    const plane = steps.map((along) => placeOf(pointOn(overPole, along)));
+    expect(Math.max(...plane.map(({ lat }) => lat))).toBeGreaterThan(85);
+    const camera = steps.map((along) => besidePlane(overPole, along));
+    const turns = (at: typeof camera) => at.slice(1).map(({ lng }, i) => between(lng, at[i]?.lng ?? 0));
+    expect(Math.max(...turns(plane))).toBeGreaterThan(15);
+    expect(Math.max(...turns(camera))).toBeLessThan(2);
+    for (const [i, at] of camera.entries())
+      expect(dot(vectorOf(at), vectorOf(plane[i] ?? at))).toBeGreaterThan(Math.cos(SIGHT));
+  });
+
+  it("does not take the long way round at the date line", () => {
+    const { lng } = besidePlane(leg("tokyo", "mexicoCity"), 0.5);
+    expect(between(lng, -160)).toBeLessThan(1);
   });
 });

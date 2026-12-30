@@ -25,12 +25,32 @@ export function yearOf(date: PartialDate): number {
   return Number(date.slice(0, 4));
 }
 
+/** When someone was somewhere, as far as it is known. */
+export type Stay = { start: PartialDate | null; end: PartialDate | null };
+
+/** Whether a date is certainly before another one. */
+function isBefore(date: PartialDate, other: PartialDate): boolean {
+  const known = Math.min(date.length, other.length);
+  return date.slice(0, known) < other.slice(0, known);
+}
+
 /** False when there is an end without a start, or an end that is certainly before the start. */
-export function datesInOrder({ start, end }: { start: PartialDate | null; end: PartialDate | null }): boolean {
+export function datesInOrder({ start, end }: Stay): boolean {
   if (end === null) return true;
-  if (start === null) return false;
-  const known = Math.min(start.length, end.length);
-  return start.slice(0, known) <= end.slice(0, known);
+  return start !== null && !isBefore(end, start);
+}
+
+/** Whether two stays can have been at the same time. Nobody can tell when one of them has no date. */
+export function canOverlap(a: Stay, b: Stay): boolean {
+  if (a.start === null || b.start === null) return false;
+  return !isBefore(a.end ?? a.start, b.start) && !isBefore(b.end ?? b.start, a.start);
+}
+
+/** Every year in which a stay fell, so both of them when it lasted over New Year. */
+export function yearsOf({ start, end }: Stay): number[] {
+  if (start === null) return [];
+  const first = yearOf(start);
+  return Array.from({ length: yearOf(end ?? start) - first + 1 }, (_, i) => first + i);
 }
 
 export const DATES_OUT_OF_ORDER = { path: ["end"], message: "The end needs a start and must not come before it" };
@@ -60,10 +80,9 @@ export function toFields(date: PartialDate | null): DateFields {
   return { day: day.replace(/^0/, ""), month, year };
 }
 
-export type Stay = { start: PartialDate | null; end: PartialDate | null };
 export type Problem = { problem: string; at: "from" | "until" };
 
-/** The dates of a visit from what someone has filled in, or what is still wrong with it. */
+/** The dates of a visit or a trip from what someone has filled in, or what is still wrong with it. */
 export function readStay(from: DateFields, until: DateFields, latest = today()): Stay | Problem {
   const [start, end] = [readFields(from), readFields(until)];
   if (start.problem) return { problem: start.problem, at: "from" };

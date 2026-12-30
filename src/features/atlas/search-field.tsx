@@ -4,13 +4,15 @@ import type { Search } from "./use-search";
 type Props = {
   ref: RefObject<HTMLInputElement | null>;
   search: Search;
+  /** What the search is for at the moment. */
+  label: string;
   onEnter: () => void;
   onDown: () => void;
   onCancel: () => void;
 };
 
 /** On a phone only its icon can be seen, beside the title, until someone taps it. Then it covers the title. */
-export function SearchField({ ref, search, onEnter, onDown, onCancel }: Props) {
+export function SearchField({ ref, search, label, onEnter, onDown, onCancel }: Props) {
   const { isOpen, typed } = search;
 
   function onKeyDown(event: KeyboardEvent<HTMLInputElement>) {
@@ -49,8 +51,8 @@ export function SearchField({ ref, search, onEnter, onDown, onCancel }: Props) {
           <input
             ref={ref}
             type="search"
-            aria-label="Find a city"
-            placeholder="Find a city"
+            aria-label={label}
+            placeholder={label}
             value={typed}
             autoComplete="off"
             autoCorrect="off"

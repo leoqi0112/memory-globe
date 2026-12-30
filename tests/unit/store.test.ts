@@ -2,14 +2,16 @@ import "fake-indexeddb/auto";
 import { deleteDB } from "idb";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CURATED_CITIES } from "@/data/cities";
+import { buildIndex } from "@/domain/atlas";
 import { withoutSamples } from "@/domain/changes";
 import type { City } from "@/domain/city";
 import type { CityId } from "@/domain/ids";
+import { isEmptyTrip, type Trip } from "@/domain/trip";
 import { isBlank, newVisit, type Visit } from "@/domain/visit";
 import { createRepository } from "@/storage/create-repository";
 import { indexedDbEngine } from "@/storage/indexeddb-engine";
 import type { AtlasRepository } from "@/storage/repository";
-import { aCity, aVisit } from "./records";
+import { aCity, aTrip, aVisit } from "./records";
 
 const { source: _, addedAt: __, ...kyoto } = aCity();
 const [paris, newYork] = ["Paris", "New York"].map((name) => CURATED_CITIES.find((city) => city.name === name)) as [
@@ -116,6 +118,164 @@ describe("deleted visits", () => {
     now().saveVisit(paris, newVisit("Q90"));
     now().deleteVisits(now().atlas.visits.filter(isBlank));
     expect(now().deleted.Q90).toEqual([sample]);
+  });
+});
+
+describe("a trip that someone puts together", () => {
+  const open = () => {
+    const { selection, atlas } = now();
+    return atlas.trips.find(({ id }) => id === selection?.trip?.id) ?? selection?.trip;
+  };
+  const cities = () => open()?.stops.map(({ cityId }) => cityId);
+  const sampleOf = (name: string) => now().atlas.trips.find((trip) => trip.name === name) as Trip;
+
+  it("comes into the atlas with its first stop, together with a city that was not there", async () => {
+    now().startTrip();
+    expect(now().selection).toMatchObject({
+      isEditing: true,
+      trip: { name: "New trip", status: "planned", stops: [] },
+    });
+    expect(now().atlas.trips).toHaveLength(2);
+    now().pick(kyoto);
+    expect(open()).toMatchObject({ name: "Kyoto", origin: "user" });
+    expect(now().atlas.trips).toHaveLength(3);
+    expect(now().atlas.cities.map(({ name }) => name)).toEqual(["Kyoto"]);
+    now().pick(paris);
+    expect([open()?.name, cities()]).toEqual(["Kyoto to Paris", [kyoto.id, paris.id]]);
+    await written();
+  });
+
+  it("takes each city that is chosen, but not the same one twice in a row", () => {
+    now().startTrip();
+    for (const city of [paris, paris, newYork, paris]) now().pick(city);
+    expect(cities()).toEqual([paris.id, newYork.id, paris.id]);
+    expect(open()?.name).toBe("Round trip from Paris");
+    expect(new Set(open()?.stops.map(({ id }) => id)).size).toBe(3);
+  });
+
+  it("has room for sixty stops", () => {
+    now().startTrip();
+    for (let i = 0; i < 70; i++) now().pick(i % 2 ? paris : newYork);
+    expect(cities()).toHaveLength(60);
+  });
+
+  it("leaves nothing behind when nothing has come of it", async () => {
+    now().startTrip();
+    now().select(paris);
+    expect(now().atlas.trips).toHaveLength(2);
+
+    now().startTrip();
+    now().pick(paris);
+    now().saveTrip({ ...(open() as Trip), stops: [], name: "New trip" });
+    expect(now().atlas.trips.filter(isEmptyTrip)).toHaveLength(1);
+    now().editTrip(false);
+    expect(now().selection).toBeNull();
+    expect(now().atlas.trips.filter(isEmptyTrip)).toEqual([]);
+    await written();
+  });
+
+  it("does not take cities any more once someone only reads about it", () => {
+    now().startTrip();
+    now().pick(paris);
+    now().editTrip(false);
+    expect(now().selection).toMatchObject({ isEditing: false });
+    now().pick(newYork);
+    expect(now().selection).toEqual({ city: newYork });
+    expect(now().atlas.trips.at(-1)?.stops).toHaveLength(1);
+  });
+
+  it("stays open when someone hits the line of another one by mistake", () => {
+    const [toCairo, pacific] = ["London to Cairo", "Across the Pacific"].map(sampleOf) as [Trip, Trip];
+    now().pickTrip(toCairo.id);
+    expect(open()).toBe(toCairo);
+    now().editTrip(true);
+    now().pickTrip(pacific.id);
+    expect(open()).toBe(toCairo);
+    now().selectTrip(pacific.id);
+    expect(open()).toBe(pacific);
+  });
+
+  it("becomes their own when it was a sample", () => {
+    const sample = sampleOf("London to Cairo");
+    now().selectTrip(sample.id);
+    now().editTrip(true);
+    now().pick(newYork);
+    now().change(withoutSamples(now().atlas));
+    expect(now().atlas.trips).toMatchObject([{ id: sample.id, origin: "user", name: "London to New York" }]);
+  });
+
+  it("can be deleted and brought back as it was", async () => {
+    const sample = sampleOf("Across the Pacific");
+    now().selectTrip(sample.id);
+    now().deleteTrip(sample);
+    expect(now().selection).toBeNull();
+    expect(now().atlas.trips).toHaveLength(1);
+    now().restoreTrip();
+    expect(now().atlas.trips).toContainEqual(sample);
+    expect(now()).toMatchObject({ deletedTrip: null, selection: { trip: sample, isEditing: false } });
+    // One without anything in it is not worth it.
+    now().startTrip();
+    now().deleteTrip(open() as Trip);
+    expect(now().deletedTrip).toBeNull();
+    await written();
+  });
+
+  it("closes when it goes with the samples, or in another tab, but not while someone is at it", async () => {
+    const [toCairo, pacific] = ["London to Cairo", "Across the Pacific"].map(sampleOf) as [Trip, Trip];
+    now().selectTrip(toCairo.id);
+    await elsewhere.change([{ kind: "trips", key: toCairo.id, record: null }]);
+    await now().refresh();
+    expect(now().selection).toBeNull();
+
+    now().selectTrip(pacific.id);
+    now().editTrip(true);
+    await elsewhere.change([{ kind: "trips", key: pacific.id, record: null }]);
+    await now().refresh();
+    expect(open()).toEqual(pacific);
+    now().pick(paris);
+    expect(now().atlas.trips).toMatchObject([{ id: pacific.id, origin: "user" }]);
+  });
+});
+
+describe("a visit that a completed trip tells of", () => {
+  const trip = aTrip({ status: "completed", start: "2025-03-01", end: "2025-03-20" });
+  const visitsIn = (id: CityId) =>
+    buildIndex(CURATED_CITIES, now().atlas).find(({ city }) => city.id === id)?.visits ?? [];
+  const recorded = () => now().atlas.visits.filter(({ stopId }) => stopId?.startsWith("stop-2"));
+
+  beforeEach(() => {
+    now().change([{ kind: "trips", key: trip.id, record: trip }]);
+  });
+
+  it("is only recorded once there is more to say about it, and no longer than that", async () => {
+    const told = visitsIn("Q90").find(({ id }) => id === "visit-stop-2") as Visit;
+    now().saveVisit(paris, { ...told, note: "S" });
+    expect(recorded()).toMatchObject([{ id: "visit-stop-2", stopId: "stop-2", note: "S" }]);
+    now().saveVisit(paris, { ...told, note: "" });
+    expect(recorded()).toEqual([]);
+    expect(visitsIn("Q90").map(({ id }) => id)).toContain("visit-stop-2");
+    await written();
+  });
+
+  it("keeps the place of one that someone has recorded, only as long as the dates agree", () => {
+    now().saveVisit(paris, aVisit({ start: "2025-03-07" }));
+    const linked = visitsIn("Q90").find(({ id }) => id === "visit-1") as Visit;
+    expect(linked.stopId).toBe("stop-2");
+    now().saveVisit(paris, { ...linked, start: "2025-05" });
+    expect(visitsIn("Q90").find(({ id }) => id === "visit-1")?.stopId).toBeNull();
+    expect(visitsIn("Q90").map(({ id }) => id)).toContain("visit-stop-2");
+  });
+
+  it("cannot be deleted, but what was written about it can, and comes back", () => {
+    const told = visitsIn("Q90").find(({ id }) => id === "visit-stop-2") as Visit;
+    now().deleteVisits([told]);
+    expect(now().deleted.Q90).toBeUndefined();
+    now().saveVisit(paris, { ...told, note: "Rain." });
+    const [before] = recorded();
+    now().deleteVisits(visitsIn("Q90").filter(({ id }) => id === told.id));
+    expect(recorded()).toEqual([]);
+    now().restoreVisits(paris);
+    expect(recorded()).toEqual([before]);
   });
 });
 

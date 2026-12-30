@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import type { CityEntry } from "@/domain/atlas";
 import type { City } from "@/domain/city";
 import type { CityId } from "@/domain/ids";
-import { CityRow, moveBetweenRows } from "./city-row";
+import { CityRow } from "./city-row";
+import { moveBetweenRows, rowId } from "./rows";
 
 type Props = {
   entries: CityEntry[];
@@ -11,8 +12,6 @@ type Props = {
   /** Called when someone moves up from the first row. */
   onLeave: () => void;
 };
-
-export const rowId = (id: CityId) => `row-${id}`;
 
 export function CityIndex({ entries, selectedId, onSelect, onLeave }: Props) {
   const list = useRef<HTMLUListElement>(null);

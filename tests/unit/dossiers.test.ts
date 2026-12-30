@@ -4,7 +4,7 @@ import { CURATED_CITIES } from "@/data/cities";
 import { DOSSIERS, DOSSIERS_CHECKED } from "@/data/dossiers";
 import { CURATED_WORKS } from "@/data/works";
 import { PartialDate } from "@/domain/dates";
-import { cityMapLink, highlightMapLink, michelinLink } from "@/domain/links";
+import { cityMapLink, directionsLink, highlightMapLink, michelinLink } from "@/domain/links";
 import { aCity } from "./records";
 
 const ids = CURATED_CITIES.map(({ id }) => id).toSorted();
@@ -71,5 +71,12 @@ test("map links look for a city by its name and country, whatever characters tho
 test("Michelin links lead to the guide's own site", () => {
   expect(michelinLink("/us/en/tokyo-region/tokyo/restaurants")).toBe(
     "https://guide.michelin.com/us/en/tokyo-region/tokyo/restaurants",
+  );
+});
+
+it("asks for the way from one city to the next, without saying how to travel", () => {
+  const portland = aCity({ name: "Portland", region: "Maine", country: "United States" });
+  expect(directionsLink(portland, aCity())).toBe(
+    "https://www.google.com/maps/dir/?api=1&origin=Portland%2C+Maine%2C+United+States&destination=Kyoto%2C+Japan",
   );
 });

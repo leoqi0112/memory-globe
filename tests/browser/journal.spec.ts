@@ -1,19 +1,8 @@
 import { readFile } from "node:fs/promises";
 import { AxeBuilder } from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
-import {
-  A_WHILE,
-  card,
-  choose,
-  expect,
-  openByName,
-  refuseToSave,
-  rowOf,
-  rowsOf,
-  stored,
-  test,
-  withDatabase,
-} from "./fixtures";
+import { card, choose, expect, openByName, refuseToSave, rowOf, rowsOf, stored, test, withDatabase } from "./fixtures";
+import { countDrawings } from "./on-globe";
 
 const summary = "7 visited, 4 on the wishlist, all invented samples";
 
@@ -251,15 +240,44 @@ test("says when a note is full, because the browser cuts off the rest", async ({
 
 test("deletes a visit, and brings it back", async ({ page }) => {
   await openAtlas(page);
-  await choose(page, "Istanbul");
+  await choose(page, "Cape Town");
   await button(page, "Edit").click();
   await button(page, "Delete visit").click();
-  await expectRow(page, "Istanbul Türkiye");
+  await expectRow(page, "Cape Town South Africa");
   await expect(card(page).getByRole("status").filter({ hasText: "Visit deleted" })).toBeVisible();
   await expect(button(page, "Undo")).toBeFocused();
   await page.keyboard.press("Enter");
-  await expectRow(page, "Istanbul Türkiye Visited 2024");
+  await expectRow(page, "Cape Town South Africa Visited 2022");
+});
+
+test("knows that whoever has made a trip was in each of its cities", async ({ page }) => {
+  await openAtlas(page);
+  await choose(page, "Istanbul");
   await expect(card(page).getByText("London to Cairo, stop 3 of 4")).toBeVisible();
+  // Without the note, it is still a stop of the trip, and that says when it was.
+  await button(page, "Edit").click();
+  await button(page, "Delete visit").click();
+  await expect(card(page).getByText(/^London to Cairo, stop 3 of 4, 4\s–\s21 October 2024$/)).toBeVisible();
+  await expectRow(page, "Istanbul Türkiye Visited 2024");
+  await expect.poll(() => visitTo(page, "Q406")).toEqual([]);
+
+  const reason = "Istanbul is a stop on “London to Cairo”, a completed trip, so it stays visited.";
+  await expect(card(page).getByText(reason)).toHaveCount(0);
+  await visited(page).click();
+  await expect(card(page).getByRole("status").filter({ hasText: reason })).toBeVisible();
+  await expect(visited(page)).toHaveAttribute("aria-pressed", "true");
+
+  // There is nothing to delete about it, but there can be more to say.
+  await visits(page).getByRole("button", { name: "Edit" }).click();
+  await expect(button(page, "Delete visit")).toHaveCount(0);
+  await note(page).fill("The ferry, again.");
+  await expect(button(page, "Delete visit")).toBeVisible();
+  await button(page, "Done").click();
+  await page.reload();
+  await choose(page, "Istanbul");
+  await expect(visits(page)).toHaveCount(1);
+  await expect(visits(page)).toContainText("The ferry, again.");
+  expect(await visitTo(page, "Q406")).toMatchObject([{ id: "visit-stop-sample-istanbul", start: null }]);
 });
 
 test("can be written from the keyboard alone", async ({ page }) => {
@@ -310,33 +328,7 @@ const restingPlace = (page: Page) =>
   });
 
 test("draws the globe again only when something on it has changed", async ({ page }) => {
-  await page.addInitScript(() => {
-    let drawings = 0;
-    const { drawElements } = WebGL2RenderingContext.prototype;
-    WebGL2RenderingContext.prototype.drawElements = function (...how) {
-      drawings++;
-      drawElements.apply(this, how);
-    };
-    Object.assign(window, { countDrawings: () => drawings });
-  });
-  const drawings = () => page.evaluate(() => (window as unknown as { countDrawings: () => number }).countDrawings());
-  /** Once the globe has been at rest for a second. */
-  const drawingsAtRest = async () => {
-    let before = -1;
-    await expect
-      .poll(
-        async () => {
-          const isAtRest = before === (await drawings());
-          before = await drawings();
-          return isAtRest;
-        },
-        { intervals: [1000], timeout: A_WHILE },
-      )
-      .toBe(true);
-    return before;
-  };
-  // The finer relief would arrive at any time, and then the globe has to be drawn once more. So it never does.
-  await page.route(/relief-8192/, () => {});
+  const { drawings, drawingsAtRest } = await countDrawings(page);
   await openAtlas(page);
   await choose(page, "Istanbul");
   await button(page, "Edit").click();

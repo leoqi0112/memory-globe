@@ -34,6 +34,21 @@ Do export a copy now and then, because browsers can clear what they have stored.
 [Safari does](https://webkit.org/tracking-prevention/) once you have used it for seven days without opening the site, unless
 you have added the site to your Home Screen or Dock.
 
+## Put trips together
+
+Under Trips, press New trip and choose one city after another: on the globe, in the list or by name. Each becomes the next
+stop, and you can move the stops up and down or take them out. A trip is called after its first and last stop until you
+give it a name. It can have dates and notes, and it is either planned or completed. Whoever has completed a trip was in
+all of its cities, so they count as visited. A planned one has a link to the directions in Google Maps for each leg.
+
+Click the line of a trip on the globe to open it. Where a trip leads so far around the Earth that no side of the globe
+shows all of it, the camera goes along with the plane.
+
+## Look back
+
+Timeline lists your years with their cities and completed trips. Choose a year to see it on the globe, or let all of them
+go by one after another. Only visits and trips with a date can appear there; the year alone is enough.
+
 ## See it on the web
 
 Every push to `main` is checked, built and published at https://leoqi0112.github.io/memory-globe/ by

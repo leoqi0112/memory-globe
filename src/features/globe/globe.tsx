@@ -1,26 +1,27 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import type { CityEntry } from "@/domain/atlas";
 import type { City } from "@/domain/city";
+import type { TripId } from "@/domain/ids";
 import type { Trip } from "@/domain/trip";
-import type { Globe as Handle } from "./create-globe";
+import type { Aim, Globe as Handle, Mark } from "./create-globe";
 import { loadEarth } from "./earth-maps";
 import type { Frame } from "./view";
 
 type Props = {
-  /** The cities to mark. The selected one has to be among them. */
-  entries: CityEntry[];
+  marks: Mark[];
   trips: Trip[];
   /** All cities that a trip can lead to. */
   cities: City[];
   /** Which trips to show. */
-  shown: Trip["status"][];
-  selection: { city: City } | null;
+  shown: TripId[];
+  /** What the camera shows. It goes there again for every new object, even if nothing in it has changed. */
+  aim: Aim;
   onSelect: (city: City) => void;
+  onSelectTrip: (trip: TripId) => void;
 };
 
-export function Globe({ entries, trips, cities, shown, selection, onSelect }: Props) {
+export function Globe({ marks, trips, cities, shown, aim, onSelect, onSelectTrip }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const space = useRef<HTMLDivElement>(null);
   const [globe, setGlobe] = useState<Handle | null>(null);
@@ -37,6 +38,7 @@ export function Globe({ entries, trips, cities, shown, selection, onSelect }: Pr
         if (gone || !host.current || !space.current) return;
         created = createGlobe(host.current, frameOf(host.current, space.current), earth, {
           onSelect,
+          onSelectTrip,
           onReady: () => setState("ready"),
           onFailed: () => setState("failed"),
           onLost: () => setState("lost"),
@@ -52,7 +54,7 @@ export function Globe({ entries, trips, cities, shown, selection, onSelect }: Pr
       created?.remove();
       setGlobe(null);
     };
-  }, [onSelect]);
+  }, [onSelect, onSelectTrip]);
 
   useEffect(() => {
     if (!globe || !host.current || !space.current) return;
@@ -63,15 +65,15 @@ export function Globe({ entries, trips, cities, shown, selection, onSelect }: Pr
     return () => observer.disconnect();
   }, [globe]);
 
-  useEffect(() => globe?.setCities(entries), [globe, entries]);
+  useEffect(() => globe?.setMarks(marks), [globe, marks]);
   useEffect(() => globe?.setTrips(trips, cities, shown), [globe, trips, cities, shown]);
 
   useEffect(() => {
     if (!globe || !host.current || !space.current) return;
-    globe.show(selection?.city.id ?? null);
+    globe.show(aim);
     // The panel that opens or closes with a choice has already changed the free space.
     globe.setFrame(frameOf(host.current, space.current));
-  }, [globe, selection]);
+  }, [globe, aim]);
 
   return (
     <>

@@ -1,8 +1,7 @@
-import type { ReactNode } from "react";
 import type { City } from "@/domain/city";
 import type { Dossier } from "@/domain/dossier";
 import { cityMapLink, michelinLink } from "@/domain/links";
-import { OutsideLink } from "./outside-link";
+import { GuideLink } from "./outside-link";
 import { TextButton } from "./text-button";
 
 type Props = {
@@ -25,19 +24,5 @@ export function CityLinks({ city, michelin, change }: Props) {
       <GuideLink href={cityMapLink(city)}>Google Maps</GuideLink>
       {michelin && <GuideLink href={michelinLink(michelin.path)}>Michelin {michelin.lists}</GuideLink>}
     </div>
-  );
-}
-
-function GuideLink({ href, children }: { href: string; children: ReactNode }) {
-  return (
-    <OutsideLink
-      href={href}
-      className="flex min-h-11 items-center gap-2 text-[0.8125rem] text-muted transition-colors hover:text-paper lg:min-h-9"
-    >
-      {children}
-      <svg viewBox="0 0 12 12" className="size-2.5 fill-none stroke-current" strokeWidth="1.25" aria-hidden="true">
-        <path d="m1.5 10.5 9-9M3.5 1.5h7v7" />
-      </svg>
-    </OutsideLink>
   );
 }

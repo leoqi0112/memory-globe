@@ -2,12 +2,11 @@ import type { ComponentProps, CSSProperties } from "react";
 import { DOSSIERS } from "@/data/dossiers";
 import type { CityEntry } from "@/domain/atlas";
 import { formatCoordinates, formatPlace } from "@/domain/city";
-import { formatDateRange } from "@/domain/dates";
 import type { Trip } from "@/domain/trip";
 import { CityLinks } from "./city-links";
 import { DossierSections } from "./dossier-sections";
 import { Journal } from "./journal";
-import { RouteMark } from "./route-mark";
+import { TripLine } from "./trip-line";
 
 type Props = { entry: CityEntry; trips: Trip[]; change: ComponentProps<typeof CityLinks>["change"] };
 
@@ -34,12 +33,8 @@ export function CityPlate({ entry, trips, change }: Props) {
       </p>
 
       {planned.map(({ trip, stop, position }) => (
-        <div key={stop.id} className="mt-3 flex items-baseline gap-2.5 text-[0.9375rem] text-muted">
-          <RouteMark isPlanned />
-          <p className="text-balance">
-            {trip.name}, stop {position} of {trip.stops.length}
-            {trip.start ? `, planned for ${formatDateRange(trip.start, trip.end)}` : ", planned"}
-          </p>
+        <div key={stop.id} className="mt-3 text-[0.9375rem] text-muted">
+          <TripLine trip={trip} position={position} isDated />
         </div>
       ))}
 

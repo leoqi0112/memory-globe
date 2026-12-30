@@ -1,4 +1,5 @@
 import type { StyleSpecification } from "maplibre-gl";
+import { besideDot, LETTERS } from "./names";
 
 /**
  * The marks of the cities and their names. The Earth and the routes below them are layers of our own. `colour` looks up
@@ -55,7 +56,7 @@ export function mapStyle(colour: (name: string) => string): StyleSpecification {
         source: "cities",
         filter: ["get", "visited"],
         paint: {
-          "circle-radius": ["case", ["get", "wished"], 4, 5],
+          "circle-radius": ["case", ["get", "small"], 3, ["get", "wished"], 4, 5],
           "circle-color": colour("visited"),
           "circle-stroke-color": colour("ink"),
           "circle-stroke-width": ["case", ["get", "wished"], 0, 1.5],
@@ -68,23 +69,13 @@ export function mapStyle(colour: (name: string) => string): StyleSpecification {
         layout: {
           "text-field": ["get", "name"],
           "text-font": ["Newsreader"],
-          "text-size": 15,
-          // To the right of the dot if there is room, or else on another side. A name that fits nowhere is left out.
-          "text-variable-anchor": ["left", "right", "top", "bottom"],
-          "text-radial-offset": ["case", ["get", "chosen"], 1.25, 0.8],
+          "text-size": LETTERS,
+          // A name that fits nowhere is left out.
+          "text-variable-anchor-offset": besideDot(),
           "text-justify": "auto",
           "text-line-height": 1,
           "text-padding": 1,
-          "symbol-sort-key": [
-            "case",
-            ["get", "chosen"],
-            0,
-            ["get", "visited"],
-            1,
-            ["any", ["get", "wished"], ["get", "planned"]],
-            2,
-            3,
-          ],
+          "symbol-sort-key": ["get", "rank"],
         },
         paint: {
           "text-color": colour("paper"),

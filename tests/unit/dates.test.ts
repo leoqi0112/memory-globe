@@ -1,5 +1,6 @@
 import { describe, expect, it, test } from "vitest";
 import {
+  canOverlap,
   type DateFields,
   datesInOrder,
   formatDate,
@@ -9,6 +10,7 @@ import {
   today,
   toFields,
   yearOf,
+  yearsOf,
 } from "@/domain/dates";
 
 test("the suite runs behind UTC, where naive date handling breaks", () => {
@@ -64,6 +66,29 @@ describe("datesInOrder", () => {
     [null, "2024", false],
   ])("%s to %s: %s", (start, end, expected) => {
     expect(datesInOrder({ start, end })).toBe(expected);
+  });
+});
+
+describe("two stays", () => {
+  const stay = (start: string | null, end: string | null = null) => ({ start, end });
+  it.each([
+    ["one within the other", stay("2024-10-04", "2024-10-21"), stay("2024-10-07", "2024-10-11"), true],
+    ["the end of one on the first day of the other", stay("2024-10-04", "2024-10-07"), stay("2024-10-07"), true],
+    ["one after the other", stay("2024-10-04", "2024-10-06"), stay("2024-10-07"), false],
+    ["only the month known", stay("2024-10-04", "2024-10-21"), stay("2024-10"), true],
+    ["only another month known", stay("2024-10-04", "2024-10-21"), stay("2024-11"), false],
+    ["over New Year", stay("2023-12-29", "2024-01-03"), stay("2024"), true],
+    ["one without a date", stay(null), stay("2024"), false],
+  ])("can have been at the same time or not: %s", (_, a, b, expected) => {
+    expect(canOverlap(a, b)).toBe(expected);
+    expect(canOverlap(b, a)).toBe(expected);
+  });
+
+  it("belong to every year that they touch", () => {
+    expect(yearsOf(stay("2024-10"))).toEqual([2024]);
+    expect(yearsOf(stay("2023-12-29", "2024-01-03"))).toEqual([2023, 2024]);
+    expect(yearsOf(stay("2015", "2018-02"))).toEqual([2015, 2016, 2017, 2018]);
+    expect(yearsOf(stay(null))).toEqual([]);
   });
 });
 

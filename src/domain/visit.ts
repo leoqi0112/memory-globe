@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { DATES_OUT_OF_ORDER, datesInOrder, PartialDate } from "./dates";
 import { CityId, newId, StopId, VisitId } from "./ids";
+import type { Stop, Trip } from "./trip";
 
 export const LONGEST_NOTE = 20_000;
 
@@ -29,6 +30,11 @@ export function newVisit(cityId: CityId): Visit {
     ...{ id: newId("visit"), cityId, stopId: null, start: null, end: null, rating: null, note: "" },
     ...{ origin: "user", createdAt: now, updatedAt: now },
   };
+}
+
+/** A visit that nobody has recorded, but that a trip tells of. It has the same id every time, so it is only saved once. */
+export function visitOn({ createdAt, updatedAt }: Trip, { id, cityId }: Stop): Visit {
+  return { ...newVisit(cityId), id: `visit-${id}`, stopId: id, createdAt, updatedAt };
 }
 
 export function isBlank({ start, rating, note }: Visit): boolean {

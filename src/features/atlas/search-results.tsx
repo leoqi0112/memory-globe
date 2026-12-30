@@ -1,7 +1,8 @@
 import type { ReactNode, Ref } from "react";
 import { type Atlas, entryOf } from "@/domain/atlas";
 import type { City } from "@/domain/city";
-import { CityRow, moveBetweenRows } from "./city-row";
+import { CityRow } from "./city-row";
+import { moveBetweenRows } from "./rows";
 import type { Search } from "./use-search";
 
 type Props = {

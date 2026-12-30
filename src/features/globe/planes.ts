@@ -23,14 +23,27 @@ const LONGEST_DRAWING = 6000;
 /** How long it takes to appear at its resting place. */
 const APPEARING = 300;
 
-/** One plane for each route. Those whose route has not changed stay as they are, and the new ones take off. */
+/**
+ * One plane for each route. Those whose route has not changed stay as they are, and the others take off. When someone has
+ * added a stop to a trip, the plane only draws what is new.
+ */
 export function planesFor(routes: Route[], before: Plane[], now: number): Plane[] {
   const kept = new Map(before.map((plane) => [JSON.stringify(plane.route), plane]));
-  return routes.map((route) => kept.get(JSON.stringify(route)) ?? newPlane(route, now));
+  return routes.map((route) => {
+    const same = kept.get(JSON.stringify(route));
+    if (same) return same;
+    const old = before.find((plane) => plane.route.trip === route.trip)?.route;
+    const isNew = !old || old.isPlanned !== route.isPlanned;
+    const leg = isNew ? 0 : route.legs.findIndex((leg, i) => JSON.stringify(leg) !== JSON.stringify(old.legs[i]));
+    const plane = { route, isFlying: false, leg: 0, since: now, isDrawing: false, last: 0 };
+    if (leg !== -1) takeOff(plane, now, leg);
+    return plane;
+  });
 }
 
-function newPlane(route: Route, now: number): Plane {
-  return { route, isFlying: true, leg: 0, since: now, isDrawing: true, last: route.legs.length - 1 };
+/** Lets it draw the line of its route once more, from this leg to the end. */
+export function takeOff(plane: Plane, now: number, leg = 0) {
+  Object.assign(plane, { isFlying: true, leg, since: now, isDrawing: true, last: plane.route.legs.length - 1 });
 }
 
 /** Lets it rest at once, as if it had done all it had to. */
@@ -64,10 +77,17 @@ export function advance(plane: Plane, now: number, isTurning: boolean) {
   if (isLast) plane.isDrawing = false;
 }
 
+const timesOf = ({ legs }: Route) => legs.map(({ angle }) => 700 + 2200 * Math.sqrt(angle / Math.PI));
+const sumOf = (times: number[]) => times.reduce((sum, time) => sum + time, 0);
+
 function timeFor({ route, leg, isDrawing }: Plane): number {
-  const times = route.legs.map(({ angle }) => 700 + 2200 * Math.sqrt(angle / Math.PI));
-  const all = times.reduce((sum, time) => sum + time, 0);
-  return (times[leg] as number) * (isDrawing ? Math.min(1, LONGEST_DRAWING / all) : 1);
+  const times = timesOf(route);
+  return (times[leg] as number) * (isDrawing ? Math.min(1, LONGEST_DRAWING / sumOf(times)) : 1);
+}
+
+/** How long it takes to draw the whole line of a route. */
+export function timeToDraw(route: Route): number {
+  return Math.min(LONGEST_DRAWING, sumOf(timesOf(route)));
 }
 
 /** Whether it will look different in a moment. */

@@ -26,6 +26,9 @@
   }
 }
 
+/* As good as no height at all, such as when the page is magnified four times for someone who sees little. */
+@custom-variant squat (@media (height < 15rem));
+
 @layer base {
   html {
     background: var(--color-ink);

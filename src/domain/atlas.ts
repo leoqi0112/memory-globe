@@ -1,9 +1,9 @@
 import { z } from "zod";
 import { type AddedCity, type City, formatPlace } from "./city";
-import { yearOf } from "./dates";
+import { canOverlap, type Stay, yearOf } from "./dates";
 import { CityId } from "./ids";
 import type { Stop, Trip } from "./trip";
-import type { Visit } from "./visit";
+import { isBlank, type Visit, visitOn } from "./visit";
 
 export const Wish = z.object({
   cityId: CityId,
@@ -22,7 +22,10 @@ export type Atlas = {
 
 export type CityEntry = {
   city: City;
-  /** Most recent first, undated last. A city counts as visited when this is not empty. */
+  /**
+   * Most recent first, undated last. A city counts as visited when this is not empty. Whoever has made a trip has been to
+   * each of its stops, so this also has a visit for those of which nobody has recorded one.
+   */
   visits: Visit[];
   wished: boolean;
   /** The year the latest visit ended. Null when there are no visits, or none with a date. */
@@ -54,14 +57,16 @@ export function buildIndex(curated: City[], atlas: Atlas): CityEntry[] {
   );
 
   return allCities(curated, atlas.cities).map((city) => {
-    const cityVisits = (visits.get(city.id) ?? []).toSorted(latestFirst);
-    const latest = cityVisits[0];
     const cityStops = stops.get(city.id) ?? [];
+    const cityVisits = withTrips(visits.get(city.id) ?? [], cityStops)
+      .map((visit) => ({ visit, ...datesOf(visit, cityStops) }))
+      .toSorted(latestFirst);
+    const latest = cityVisits[0];
     const plans = cityStops.map(({ trip }) => trip).filter(({ status }) => status === "planned");
     const [firstStart] = plans.flatMap(({ start }) => start ?? []).toSorted();
     return {
       city,
-      visits: cityVisits,
+      visits: cityVisits.map(({ visit }) => visit),
       wished: wished.has(city.id),
       latestYear: latest?.start ? yearOf(latest.end ?? latest.start) : null,
       stops: cityStops,
@@ -69,6 +74,30 @@ export function buildIndex(curated: City[], atlas: Atlas): CityEntry[] {
       plannedYear: firstStart ? yearOf(firstStart) : null,
     };
   });
+}
+
+/**
+ * The recorded visits to a city, and one for each other stop that a completed trip has made there. A visit that belongs to
+ * no trip yet counts for such a stop if it can have been at that time, or if nothing is known about it.
+ */
+function withTrips(recorded: Visit[], stops: CityEntry["stops"]): Visit[] {
+  const visits = recorded.toSorted((a, b) => (a.start ?? "9999").localeCompare(b.start ?? "9999"));
+  const isFree = ({ stopId }: Visit) => !stops.some(({ stop }) => stop.id === stopId);
+  for (const { trip, stop } of stops) {
+    if (trip.status !== "completed" || visits.some(({ stopId }) => stopId === stop.id)) continue;
+    const at = visits.findIndex((visit) => isFree(visit) && (isBlank(visit) || canOverlap(visit, trip)));
+    const visit = visits[at];
+    if (visit) visits[at] = { ...visit, stopId: stop.id };
+    else visits.push(visitOn(trip, stop));
+  }
+  return visits;
+}
+
+/** When a visit was: at a time of its own, or else some time on the trip that it belongs to. */
+export function datesOf(visit: Visit, stops: CityEntry["stops"]): Stay {
+  if (visit.start) return { start: visit.start, end: visit.end };
+  const trip = stops.find(({ stop }) => stop.id === visit.stopId)?.trip;
+  return trip?.status === "completed" ? { start: trip.start, end: trip.end } : { start: null, end: null };
 }
 
 /** One city as the index would show it, whether or not it is in the atlas. */
@@ -107,17 +136,21 @@ function groupBy<Key, Item>(items: Item[], keyOf: (item: Item) => Key): Map<Key,
   return groups;
 }
 
-function latestFirst(a: Visit, b: Visit): number {
-  if (a.start === b.start) return b.createdAt.localeCompare(a.createdAt);
+function latestFirst(a: Stay & { visit: Visit }, b: Stay & { visit: Visit }): number {
+  if (a.start === b.start) return b.visit.createdAt.localeCompare(a.visit.createdAt);
   if (a.start === null) return 1;
   if (b.start === null) return -1;
   return a.start < b.start ? 1 : -1;
 }
 
-/** Visits and wishes whose city is not in the index. They have nowhere to appear, so the screen has to mention them. */
-export function countWithoutCity(atlas: Atlas, index: CityEntry[]): number {
+/**
+ * Visits, wishes and stops whose city is not in the index. They have nowhere to appear on the globe, so the screen has to
+ * mention them.
+ */
+export function countWithoutCity({ visits, wishes, trips }: Atlas, index: CityEntry[]): number {
   const known = new Set(index.map(({ city }) => city.id));
-  return [...atlas.visits, ...atlas.wishes].filter(({ cityId }) => !known.has(cityId)).length;
+  return [...visits, ...wishes, ...trips.flatMap(({ stops }) => stops)].filter(({ cityId }) => !known.has(cityId))
+    .length;
 }
 
 /** How much of the atlas is invented, so that nobody takes the samples for someone's real travels. */

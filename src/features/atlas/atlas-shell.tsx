@@ -14,47 +14,85 @@ import {
   isUnused,
   passes,
   shareOfSamples,
-  tripsShown,
 } from "@/domain/atlas";
 import type { City } from "@/domain/city";
+import { timelineOf } from "@/domain/timeline";
+import type { Aim } from "../globe/create-globe";
 import { Globe } from "../globe/globe";
-import { type AtlasState, useAtlas } from "./atlas-store";
-import { CityIndex, rowId } from "./city-index";
-import { CityPanel } from "./city-panel";
+import { type AtlasState, chosenTrip, nameIn, type Selection, useAtlas } from "./atlas-store";
+import { CityIndex } from "./city-index";
+import { CityPlate } from "./city-plate";
 import { Colophon } from "./colophon";
 import { FilterBar } from "./filter-bar";
+import { Panel } from "./panel";
+import { pictureOf, type View } from "./picture";
+import { rowId } from "./rows";
 import { SearchField } from "./search-field";
 import { SearchResults } from "./search-results";
+import { TripIndex } from "./trip-index";
+import { TripPlate } from "./trip-plate";
 import { UnsavedNotice } from "./unsaved-notice";
+import { useReplay } from "./use-replay";
 import { useSearch } from "./use-search";
 import { useStorage } from "./use-storage";
+import { ViewBar } from "./view-bar";
+import { YearIndex } from "./year-index";
 
 export function AtlasShell() {
-  const { storage, atlas, unreadable, isUnsaved, selection, select, deselect, addCity, removeCity } = useAtlas();
+  const { storage, atlas, unreadable, isUnsaved, selection, pick, pickTrip, deselect, ...actions } = useAtlas();
   useStorage();
   const [filter, setFilter] = useState<Filter | null>(null);
+  const [asked, setAsked] = useState<{ view: View; during: Selection | null }>({ view: "cities", during: null });
+  // While someone puts a trip together, the list offers the cities for it, unless they ask for something else then.
+  const isEditing = selection?.isEditing === true;
+  const view = isEditing && asked.during !== selection ? "cities" : asked.view;
   const entries = useMemo(() => buildIndex(CURATED_CITIES, atlas), [atlas]);
   // On its own, because the search and the globe have to start afresh whenever it changes.
   const cities = useMemo(() => allCities(CURATED_CITIES, atlas.cities), [atlas.cities]);
   const listed = useMemo(() => entries.filter((entry) => passes(entry, filter)), [entries, filter]);
+  const nameOf = useMemo(() => nameIn(atlas), [atlas]);
+  const timeline = useMemo(() => timelineOf(entries, atlas.trips), [entries, atlas.trips]);
   const search = useSearch(cities);
+  const replay = useReplay(selection !== null);
+  // Someone can delete everything that happened in a year while its replay waits.
+  const scene = timeline.years.some(({ year }) => year === replay.scene?.year) ? replay.scene : null;
 
   // The search also finds cities that are not in the atlas.
-  const own = entries.find(({ city }) => city.id === selection?.city.id);
-  const selected = useMemo(() => own ?? (selection && entryOf(selection.city, atlas)), [own, selection, atlas]);
-  const marked = useMemo(
-    () => (selected && !listed.includes(selected) ? [...listed, selected] : listed),
-    [listed, selected],
+  const own = entries.find(({ city }) => city.id === selection?.city?.id);
+  const selected = useMemo(
+    () => own ?? (selection?.city ? entryOf(selection.city, atlas) : null),
+    [own, selection, atlas],
   );
-  const shown = useMemo(() => tripsShown(filter), [filter]);
+  const trip = chosenTrip({ selection, atlas });
+
+  const { marks, shown } = useMemo(() => {
+    const past = scene && timeline.years.filter(({ year }) => year <= scene.year);
+    return pictureOf({ ...{ view, filter, entries, isEditing, trip, past }, trips: atlas.trips, city: selected });
+  }, [view, filter, entries, atlas.trips, selected, trip, isEditing, timeline, scene]);
+
+  // The stops that the camera has to show: all of them, or for someone who puts a trip together, the one they have just
+  // added. As text, because that stays the same while they write about it.
+  const ahead = trip?.stops
+    .slice(isEditing ? -1 : 0)
+    .map(({ cityId }) => cityId)
+    .join(" ");
+  const aim = useMemo((): Aim => {
+    if (selection?.city) return { city: selection.city };
+    if (!selection) return scene?.aim ?? null;
+    const stops = ahead?.split(" ").flatMap((id) => cities.find((city) => city.id === id) ?? []) ?? [];
+    const [stop] = stops;
+    if (!stop) return null;
+    return selection.isEditing ? { inSight: stop } : { cities: stops, trips: [selection.trip.id], isFar: false };
+  }, [selection, ahead, cities, scene]);
 
   const field = useRef<HTMLInputElement>(null);
   const results = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLElement>(null);
-  const lastId = useRef(selection?.city.id);
+  const openId = selection?.city?.id ?? selection?.trip?.id;
+  const lastId = useRef(openId);
 
-  // Opening a city can hide the row that had the focus, and closing it removes the button that did.
+  // Opening a city or a trip can hide the row that had the focus, and closing it removes the button that did.
   useEffect(() => {
     panel.current?.scrollTo(0, 0);
     const focused = document.activeElement;
@@ -62,7 +100,7 @@ export function AtlasShell() {
     if (isLost && selection) panel.current?.focus({ preventScroll: true });
     if (isLost && !selection && lastId.current)
       (document.getElementById(rowId(lastId.current)) ?? tabStop(list.current))?.focus();
-    lastId.current = selection?.city.id;
+    lastId.current = selection?.city?.id ?? selection?.trip?.id;
   }, [selection]);
 
   // The notice about unsaved changes takes its buttons with it.
@@ -73,8 +111,13 @@ export function AtlasShell() {
     wasUnsaved.current = isUnsaved;
   }, [isUnsaved]);
 
+  function show(next: View) {
+    setAsked({ view: next, during: selection });
+    replay.stop();
+  }
+
   function choose(city: City) {
-    select(city);
+    pick(city);
     search.close();
     // Puts the keyboard of a phone away. On a wide screen, someone may want to look for the next city at once.
     if (!isWide()) field.current?.blur();
@@ -93,15 +136,17 @@ export function AtlasShell() {
       search.type("");
       field.current?.focus();
     } else if (search.isOpen && !isWide()) cancelSearch();
-    else deselect();
+    else if (isEditing) actions.editTrip(false);
+    else if (selection) deselect();
+    else replay.stop();
   }
 
   function changeTo(entry: CityEntry) {
     const { city } = entry;
     if (storage !== "saved" && storage !== "temporary") return null;
-    if (!own) return { isIn: false, make: () => addCity(city) };
+    if (!own) return { isIn: false, make: () => actions.addCity(city) };
     const isCurated = CURATED_CITIES.some(({ id }) => id === city.id);
-    return isCurated || !isUnused(entry) ? null : { isIn: true, make: () => removeCity(city.id) };
+    return isCurated || !isUnused(entry) ? null : { isIn: true, make: () => actions.removeCity(city.id) };
   }
 
   /** The results lie on top of the list, and on a phone so does the empty search. */
@@ -121,7 +166,8 @@ export function AtlasShell() {
         <header className="pointer-events-none relative px-5 pt-5 pb-4 [grid-area:header] lg:px-3 lg:pt-9 lg:pb-0">
           <div className={search.isOpen ? "max-lg:invisible" : ""}>
             <h1 className="font-serif text-[1.375rem] leading-tight">Memory Globe</h1>
-            <p className="mt-1.5 min-h-5 text-[0.8125rem] text-muted leading-5" role="status">
+            {/* In a window that is hardly taller than two rows, the list needs the room more. */}
+            <p className="mt-1.5 min-h-5 text-[0.8125rem] text-muted leading-5 squat:sr-only" role="status">
               {storage === "opening" && "Opening your atlas"}
               {(storage === "saved" || storage === "temporary") && summarise(entries, atlas)}
             </p>
@@ -129,6 +175,7 @@ export function AtlasShell() {
           <SearchField
             ref={field}
             search={search}
+            label={isEditing ? "Find a city to add" : "Find a city"}
             onEnter={() => {
               const [first] = [...search.found.inAtlas, ...search.found.others];
               if (first) choose(first);
@@ -142,7 +189,7 @@ export function AtlasShell() {
           <noscript>
             <style>
               {
-                "header [role=status], search, fieldset { display: none } [data-part=list] { visibility: visible !important }"
+                "header [role=status], search, nav, fieldset { display: none } [data-part=list] { visibility: visible !important }"
               }
             </style>
             <p className="mt-3 text-[0.8125rem] leading-5">
@@ -166,20 +213,36 @@ export function AtlasShell() {
             data-part="list"
             // It is held back because cities that someone has added would push their way in among those already there.
             // On a phone it keeps its height, or a filter would move its own button from under the finger, and the globe.
-            className={`@container flex max-h-full min-h-[46dvh] flex-col self-start [grid-area:sheet] max-lg:above-globe lg:min-h-0 lg:self-stretch lg:[grid-area:1/1] sideways:mr-px sideways:min-h-0 ${selected ? "max-lg:hidden" : ""} ${storage === "opening" ? "hold-back" : covered}`}
+            className={`@container flex max-h-full min-h-[46dvh] flex-col self-start [grid-area:sheet] max-lg:above-globe lg:min-h-0 lg:self-stretch lg:[grid-area:1/1] sideways:mr-px sideways:min-h-0 ${selection ? "max-lg:hidden" : ""} ${storage === "opening" ? "hold-back" : covered}`}
           >
-            {storage !== "newer" && <FilterBar filter={filter} onFilter={setFilter} />}
-            <div ref={list} className="fade-end overflow-y-auto overscroll-contain">
-              <CityIndex
-                entries={listed}
-                selectedId={selection?.city.id ?? null}
-                onSelect={select}
-                onLeave={() => field.current?.focus()}
-              />
-              {listed.length === 0 && filter && (
-                <p className="px-5 py-3 text-[0.9375rem] text-muted leading-relaxed lg:px-3">{NOTHING[filter]}</p>
+            {storage !== "newer" && <ViewBar view={view} onView={show} />}
+            {storage !== "newer" && view === "cities" && <FilterBar filter={filter} onFilter={setFilter} />}
+            <div key={view} ref={list} className="fade-end overflow-y-auto overscroll-contain">
+              {view === "cities" && (
+                <>
+                  <CityIndex
+                    entries={listed}
+                    selectedId={selection?.city?.id ?? null}
+                    onSelect={pick}
+                    onLeave={() => field.current?.focus()}
+                  />
+                  {listed.length === 0 && filter && (
+                    <p className="px-5 py-3 text-[0.9375rem] text-muted leading-relaxed lg:px-3">{NOTHING[filter]}</p>
+                  )}
+                  <Colophon />
+                </>
               )}
-              <Colophon />
+              {view === "trips" && (
+                <TripIndex
+                  trips={atlas.trips}
+                  nameOf={nameOf}
+                  selectedId={trip?.id ?? null}
+                  onLeave={() => field.current?.focus()}
+                />
+              )}
+              {view === "timeline" && (
+                <YearIndex {...timeline} replay={replay} onStart={deselect} onLeave={() => field.current?.focus()} />
+              )}
             </div>
           </div>
 
@@ -206,28 +269,48 @@ export function AtlasShell() {
       {/* Always present, because screen readers announce a change to a region but not the arrival of a new one. */}
       <p role="status" className="sr-only">
         {selected && (own ? selected.city.name : `${selected.city.name}, not in your atlas yet`)}
+        {selection?.trip?.name}
+        {!selection && scene?.year}
       </p>
 
-      {selection && selected && (
-        <CityPanel
+      {selection && (
+        <Panel
           ref={panel}
+          label={selection.trip ? "Selected trip" : "Selected city"}
           selection={selection}
-          entry={selected}
-          trips={atlas.trips}
-          change={changeTo(selected)}
           isCovered={search.isOpen}
           onClose={deselect}
-        />
+        >
+          {selected && <CityPlate entry={selected} trips={atlas.trips} change={changeTo(selected)} />}
+          {trip && (
+            <TripPlate
+              key={trip.id}
+              {...{ trip, isEditing, entries, nameOf }}
+              onFind={() => {
+                search.open();
+                field.current?.focus();
+              }}
+              onDelete={() => {
+                // There it can be brought back.
+                show("trips");
+                actions.deleteTrip(trip);
+              }}
+            />
+          )}
+        </Panel>
       )}
 
-      <Globe
-        entries={marked}
-        trips={atlas.trips}
-        cities={cities}
-        shown={shown}
-        selection={selection}
-        onSelect={select}
-      />
+      <Globe {...{ marks, cities, shown, aim }} trips={atlas.trips} onSelect={pick} onSelectTrip={pickTrip} />
+      {scene && !selection && (
+        // The years of the timeline, as large as on the title page of a chapter. For screen readers they are above.
+        <p
+          key={scene.year}
+          aria-hidden="true"
+          className="pointer-events-none self-end px-5 pb-3 font-light font-serif text-[clamp(3.5rem,min(9vw,18dvh),8rem)] tabular-nums leading-none tracking-[-0.03em] transition-opacity duration-700 [grid-area:space] [text-shadow:0_0_0.2em_var(--color-ink),0_0_0.05em_var(--color-ink)] motion-reduce:transition-none lg:px-10 lg:pb-8 starting:opacity-0"
+        >
+          {scene.year}
+        </p>
+      )}
     </main>
   );
 }

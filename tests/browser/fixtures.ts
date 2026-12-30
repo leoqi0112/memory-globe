@@ -31,8 +31,13 @@ export const test = base.extend<{ expectedConsole: RegExp[]; watch: undefined }>
 /** The limit for whatever needs several pictures of the globe, one after another. */
 export const A_WHILE = process.env.CI ? 90_000 : 20_000;
 
+/** The row of a city, a trip or a year in the list, which an open city hides on a phone. */
 export const rowOf = (page: Page, name: string) =>
-  page.getByRole("button", { name: new RegExp(`^${name}`), includeHidden: true });
+  page.locator("[data-part=list]").getByRole("button", { name: new RegExp(`^${name}`), includeHidden: true });
+
+/** Changes what the list is about. */
+export const openView = (page: Page, name: "Cities" | "Trips" | "Timeline") =>
+  page.getByRole("navigation", { name: "Views" }).getByRole("button", { name }).click();
 
 /** Chooses a city from the list. On a phone, an open city takes the list's place and has to be closed first. */
 export async function choose(page: Page, name: string) {
@@ -126,5 +131,6 @@ export const rowsOf = (page: Page) =>
   );
 
 export const card = (page: Page) => page.getByRole("region", { name: "Selected city" });
+export const plate = (page: Page) => page.getByRole("region", { name: "Selected trip" });
 
 export { expect };

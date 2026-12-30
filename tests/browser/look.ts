@@ -5,7 +5,7 @@ export type Point = { x: number; y: number };
 export const overlays = (page: Page) => [
   page.locator("header"),
   page.locator("[data-part=list]"),
-  page.getByRole("region", { name: "Selected city" }),
+  page.getByRole("region", { name: /^Selected (city|trip)$/ }),
   page.locator("[data-part=results]"),
 ];
 
@@ -164,7 +164,12 @@ export async function look(page: Page, { at = { x: 0, y: 0 }, places = [] as Poi
       const isMark = (area: Point) => [...rings, ...ringsWithDots].some((ring) => apart(ring, area) < 9);
       const isWing = ({ size, stretch }: { size: number; stretch: number }) =>
         size >= 12 && size < 60 && stretch > 1.8 && stretch < 4;
-      const greyWings = areasOf((x, y) => is(muted, x, y, 24)).filter(isWing);
+      /** On a coarse screen, the blurred edge between the white wing and the ink around it is as grey as the other wing. */
+      const isEdge = (x: number, y: number) =>
+        [-1, 0, 1].some((down) =>
+          [-1, 0, 1].some((across) => is(paper, x + across, y + down, 24) && is(ink, x - across, y - down, 90)),
+        );
+      const greyWings = areasOf((x, y) => is(muted, x, y, 24) && !isEdge(x, y)).filter(isWing);
       /**
        * A paper plane has a white wing on its left and a grey one on its right, with an outline in ink around both. Seen
        * whole, the globe of a phone is so small that its planes are too.

@@ -1,7 +1,19 @@
 import { describe, expect, it } from "vitest";
 import { CURATED_CITIES } from "@/data/cities";
 import type { CityId } from "@/domain/ids";
-import { advance, drawnOf, isMoving, land, type Plane, planesFor, sightOf, visit } from "@/features/globe/planes";
+import type { Trip } from "@/domain/trip";
+import {
+  advance,
+  drawnOf,
+  isMoving,
+  land,
+  type Plane,
+  planesFor,
+  sightOf,
+  takeOff,
+  timeToDraw,
+  visit,
+} from "@/features/globe/planes";
 import { type Route, routesOf } from "@/features/globe/routes";
 import { aCity, aTrip } from "./records";
 
@@ -10,9 +22,9 @@ const [LONDON, PARIS, ISTANBUL, CAIRO, TOKYO] = ["Q84", "Q90", "Q406", "Q85", "Q
 const LONDON_TO_CAIRO = routeThrough([LONDON, PARIS, ISTANBUL, CAIRO]);
 const FRAME = 16;
 
-function routeThrough(cities: CityId[], known = CURATED_CITIES): Route {
+function routeThrough(cities: CityId[], known = CURATED_CITIES, trip: Partial<Trip> = {}): Route {
   const stops = cities.map((cityId, i) => ({ id: `stop-${i}`, cityId }) as const);
-  const [route] = routesOf([aTrip({ stops })], known);
+  const [route] = routesOf([aTrip({ stops, ...trip })], known);
   if (!route) throw new Error("the trip leads nowhere");
   return route;
 }
@@ -113,15 +125,47 @@ describe("the plane of a route", () => {
     expect(plane).toEqual(before);
   });
 
-  it("carries on when other routes change, but starts anew when its own does", () => {
+  it("carries on when there are others", () => {
     const [plane] = planesFor([LONDON_TO_CAIRO], [], 0) as [Plane];
     watch(plane, 0, 1500);
-    const toTokyo = routeThrough([LONDON, PARIS, ISTANBUL, CAIRO, TOKYO]);
+    const toTokyo = routeThrough([LONDON, PARIS, ISTANBUL, CAIRO, TOKYO], CURATED_CITIES, { id: "trip-2" });
     // The same route, but read again from where it is stored.
     const same = structuredClone(LONDON_TO_CAIRO);
     const [other, kept] = planesFor([toTokyo, same], [plane], 9000);
     expect(kept).toBe(plane);
     expect(other).toMatchObject({ route: toTokyo, leg: 0, since: 9000, isDrawing: true });
+  });
+
+  it.each([
+    ["only what is new when a stop is added", [LONDON, PARIS, ISTANBUL, CAIRO, TOKYO], {}, [3], [1, 1, 1, 0]],
+    ["from where the order changes", [LONDON, PARIS, CAIRO, ISTANBUL], {}, [1, 2], [1, 0, 0]],
+    [
+      "all of it when the trip is completed",
+      [LONDON, PARIS, ISTANBUL, CAIRO],
+      { status: "completed" },
+      [0, 1, 2],
+      [0, 0, 0],
+    ],
+    ["nothing when the last stop is taken away", [LONDON, PARIS, ISTANBUL], {}, [], [1, 1]],
+  ] as const)("draws %s", (_, cities, change, expected, atFirst) => {
+    const [before] = planesFor([LONDON_TO_CAIRO], [], 0) as [Plane];
+    watch(before, 0, 60_000);
+    const [plane] = planesFor([routeThrough([...cities], CURATED_CITIES, change)], [before], 90_000) as [Plane];
+    expect(lines(plane, 90_000)).toEqual(atFirst);
+    const { legs, now } = watch(plane, 90_000, 150_000);
+    expect(legs).toEqual(expected);
+    expect(lines(plane, now)).toEqual(atFirst.map(() => 1));
+    expect(sightOf(plane, now)).toMatchObject({ along: 0.5, size: 1 });
+  });
+
+  it("draws the whole line again when someone wants to see the trip, in the time that it tells", () => {
+    const plane = newPlane(LONDON_TO_CAIRO, 0);
+    watch(plane, 0, 60_000);
+    takeOff(plane, 90_000);
+    expect(lines(plane, 90_000)).toEqual([0, 0, 0]);
+    let now = 90_000;
+    for (; plane.isDrawing; now += FRAME) advance(plane, now, false);
+    expect(Math.abs(now - 90_000 - timeToDraw(LONDON_TO_CAIRO))).toBeLessThan(5 * FRAME);
   });
 
   it("goes on where it was when nobody has looked for an hour", () => {
