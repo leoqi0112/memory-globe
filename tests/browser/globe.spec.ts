@@ -1,7 +1,7 @@
 import type { Locator, Page } from "@playwright/test";
 import sharp from "sharp";
 import { cameraHeight, radiusForOutline } from "../../src/features/globe/view";
-import { choose, expect, openByName, rowOf, test, withDatabase } from "./fixtures";
+import { A_WHILE, choose, expect, openByName, rowOf, test, withDatabase } from "./fixtures";
 import { look, overlays, type Point } from "./look";
 
 async function openAtlas(page: Page) {
@@ -37,7 +37,7 @@ async function expectStillness(page: Page) {
         await page.waitForTimeout(500);
         return before.equals(await picture(page));
       },
-      { timeout: 20_000 },
+      { timeout: A_WHILE },
     )
     .toBe(true);
 }
@@ -57,7 +57,7 @@ async function expectRest(page: Page) {
         const isSame = from.length === to.length && from.every((mark, i) => distance(mark, to[i] as Point) < 0.5);
         return isSame && Math.abs(before.line - after.line) <= 0.02 * before.line;
       },
-      { timeout: 20_000 },
+      { timeout: A_WHILE },
     )
     .toBe(true);
 }
@@ -608,7 +608,7 @@ test.describe("with movement", () => {
     await openAtlas(page);
     await page.keyboard.press("Shift");
     // The plane does not set off at once.
-    await expect.poll(async () => (await look(page)).line, { timeout: 15_000 }).toBeGreaterThan(LINE);
+    await expect.poll(async () => (await look(page)).line, { timeout: A_WHILE }).toBeGreaterThan(LINE);
     await expectRest(page);
     const { line } = await look(page);
     const lineAfterClick = async () => {
@@ -645,7 +645,7 @@ test.describe("with movement", () => {
       await page.clock.fastForward(16_000);
       return isMoving();
     };
-    await expect.poll(isMovingLater, { timeout: 15_000 }).toBe(false);
+    await expect.poll(isMovingLater, { timeout: A_WHILE }).toBe(false);
     const { x, y } = await middleOfFreeSpace(page);
     await page.mouse.move(x, y);
     await expect.poll(isMoving).toBe(true);

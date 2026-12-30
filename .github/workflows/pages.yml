@@ -15,6 +15,8 @@ jobs:
     permissions:
       contents: read
       pages: read
+    outputs:
+      base_path: ${{ steps.pages.outputs.base_path }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -30,21 +32,42 @@ jobs:
       - run: npm run build
         env:
           PAGES_BASE_PATH: ${{ steps.pages.outputs.base_path }}
-      # These files have no server behind them and a folder in front of every address, which the normal version does not.
-      - name: Test what will be published
-        run: |
-          mkdir -p "site$BASE_PATH" && cp -r out/. "site$BASE_PATH"
-          python3 -m http.server 8000 --bind 127.0.0.1 --directory site > /dev/null 2>&1 &
-          curl -sf --retry 60 --retry-delay 1 --retry-all-errors --connect-timeout 1 -o /dev/null "http://127.0.0.1:8000$BASE_PATH/"
-          BASE_URL="http://127.0.0.1:8000$BASE_PATH/" npm run test:browser -- --workers=1
-        env:
-          BASE_PATH: ${{ steps.pages.outputs.base_path }}
       - uses: actions/upload-pages-artifact@v5
         with:
           path: out
 
-  deploy:
+  # These files have no server behind them and a folder in front of every address, which the normal version does not. It
+  # takes long to draw the globe without a graphics card, so four computers share the tests.
+  test:
     needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+      - run: npm ci
+      - uses: actions/download-artifact@v8
+        with:
+          name: github-pages
+      - name: Test what will be published
+        run: |
+          mkdir -p "site$BASE_PATH" && tar -xf artifact.tar -C "site$BASE_PATH"
+          python3 -m http.server 8000 --bind 127.0.0.1 --directory site > /dev/null 2>&1 &
+          curl -sf --retry 60 --retry-delay 1 --retry-all-errors --connect-timeout 1 -o /dev/null "http://127.0.0.1:8000$BASE_PATH/"
+          BASE_URL="http://127.0.0.1:8000$BASE_PATH/" npm run test:browser -- --workers=1 --shard=${{ matrix.part }}/4
+        env:
+          BASE_PATH: ${{ needs.build.outputs.base_path }}
+
+  deploy:
+    needs: test
     runs-on: ubuntu-latest
     permissions:
       pages: write

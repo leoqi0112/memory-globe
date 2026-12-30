@@ -6,14 +6,17 @@ import { defineConfig, devices } from "@playwright/test";
  */
 const running = process.env.BASE_URL;
 const baseURL = running ?? "http://127.0.0.1:3100/";
+/** GitHub's computers have no graphics card, and need several seconds for each picture of the globe. */
+const isSlow = Boolean(process.env.CI);
 
 export default defineConfig({
   testDir: "tests/browser",
   fullyParallel: true,
   forbidOnly: true,
-  // GitHub's computers have no graphics card, so everything about the globe takes longer there.
-  timeout: process.env.CI ? 120_000 : 30_000,
-  expect: { timeout: process.env.CI ? 20_000 : 5_000 },
+  // Names every test and how long it took, also in GitHub's log.
+  reporter: "list",
+  timeout: isSlow ? 300_000 : 30_000,
+  expect: { timeout: isSlow ? 60_000 : 5_000 },
   use: {
     baseURL,
     // Uses the Chrome that is already installed instead of downloading another browser.
@@ -24,7 +27,15 @@ export default defineConfig({
   },
   projects: [
     { name: "desktop", use: { viewport: { width: 1440, height: 900 } } },
-    { name: "phone", use: { ...devices["Pixel 7"], viewport: { width: 390, height: 844 } } },
+    {
+      name: "phone",
+      use: {
+        ...devices["Pixel 7"],
+        viewport: { width: 390, height: 844 },
+        // The screen of a phone has seven times as many dots, and each would have to be worked out.
+        ...(isSlow && { deviceScaleFactor: 1 }),
+      },
+    },
   ],
   webServer: running
     ? undefined

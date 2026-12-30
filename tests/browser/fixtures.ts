@@ -28,6 +28,9 @@ export const test = base.extend<{ expectedConsole: RegExp[]; watch: undefined }>
   ],
 });
 
+/** The limit for whatever needs several pictures of the globe, one after another. */
+export const A_WHILE = process.env.CI ? 90_000 : 20_000;
+
 export const rowOf = (page: Page, name: string) =>
   page.getByRole("button", { name: new RegExp(`^${name}`), includeHidden: true });
 
