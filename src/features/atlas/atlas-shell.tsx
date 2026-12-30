@@ -148,7 +148,7 @@ export function AtlasShell() {
             data-part="list"
             // It is held back because cities that someone has added would push their way in among those already there.
             // On a phone it keeps its height, or a filter would move its own button from under the finger, and the globe.
-            className={`@container flex max-h-full min-h-[46dvh] flex-col self-start bg-ink [grid-area:sheet] lg:min-h-0 lg:self-stretch lg:bg-transparent lg:[grid-area:1/1] sideways:mr-px sideways:min-h-0 ${selected ? "max-lg:hidden" : ""} ${storage === "opening" ? "hold-back" : covered}`}
+            className={`@container flex max-h-full min-h-[46dvh] flex-col self-start [grid-area:sheet] max-lg:above-globe lg:min-h-0 lg:self-stretch lg:[grid-area:1/1] sideways:mr-px sideways:min-h-0 ${selected ? "max-lg:hidden" : ""} ${storage === "opening" ? "hold-back" : covered}`}
           >
             {storage !== "newer" && <FilterBar filter={filter} onFilter={setFilter} />}
             <div ref={list} className="fade-end overflow-y-auto overscroll-contain">
@@ -167,7 +167,7 @@ export function AtlasShell() {
           {search.isOpen && (
             <div
               data-part="results"
-              className={`z-10 flex min-h-0 flex-col bg-ink [grid-column:1/-1] [grid-row:2/-1] lg:bg-transparent lg:[grid-area:1/1] sideways:[grid-area:sheet] sideways:mr-px ${search.typed === "" ? "lg:hidden" : ""}`}
+              className={`z-10 flex min-h-0 flex-col [grid-column:1/-1] [grid-row:2/-1] max-lg:above-globe lg:[grid-area:1/1] sideways:[grid-area:sheet] sideways:mr-px ${search.typed === "" ? "lg:hidden" : ""}`}
             >
               {/* The padding lets the last row be moved above the keyboard of a phone. */}
               <div className="fade-end overflow-y-auto overscroll-contain max-lg:pb-[50dvh]">

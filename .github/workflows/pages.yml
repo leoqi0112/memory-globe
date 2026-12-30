@@ -65,6 +65,12 @@ jobs:
           BASE_URL="http://127.0.0.1:8000$BASE_PATH/" npm run test:browser -- --workers=1 --shard=${{ matrix.part }}/4
         env:
           BASE_PATH: ${{ needs.build.outputs.base_path }}
+      # What went wrong may only be seen on these computers.
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: failures-${{ matrix.part }}
+          path: test-results
 
   deploy:
     needs: test

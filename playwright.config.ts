@@ -22,6 +22,7 @@ export default defineConfig({
     // Uses the Chrome that is already installed instead of downloading another browser.
     channel: "chrome",
     timezoneId: "America/Los_Angeles",
+    screenshot: "only-on-failure",
     // The globe then stands still and jumps instead of flying. The tests about movement switch it back on.
     reducedMotion: "reduce",
   },

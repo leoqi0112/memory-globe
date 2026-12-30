@@ -130,12 +130,12 @@ export async function look(page: Page, { at = { x: 0, y: 0 }, places = [] as Poi
         // The dot of a city that is on the wishlist as well is smaller.
         .filter((area) => isCompact(area) && area.size > 20)
         .map(({ x, y }) => {
-          /** Counts the pixels of letters: white with ink right beside it. */
+          /** Counts the pixels of letters: white with ink right beside it. On some systems they are thinner than on others. */
           const lettersFrom = (left: number) => {
             let letters = 0;
             for (let atY = y - 7; atY < y + 7; atY++)
               for (let atX = left; atX < left + 45; atX++)
-                if (is(paper, atX, atY, 60) && [-2, 2].some((aside) => is(ink, atX + aside, atY, 60))) letters++;
+                if (is(paper, atX, atY, 90) && [-2, 2].some((aside) => is(ink, atX + aside, atY, 75))) letters++;
             return letters;
           };
           const [right, left] = [lettersFrom(x + 12), lettersFrom(x - 57)];
@@ -143,7 +143,7 @@ export async function look(page: Page, { at = { x: 0, y: 0 }, places = [] as Poi
           return {
             x,
             y,
-            name: Math.max(right, left) > 40 ? { x: x + (right > left ? 32 : -32), y } : null,
+            name: Math.max(right, left) > 30 ? { x: x + (right > left ? 32 : -32), y } : null,
             chosen: isChosen({ x, y }),
             /** Whether it is on the wishlist as well. */
             wished: ringsWithDots.some((ring) => apart(ring, { x, y }) < 3),

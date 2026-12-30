@@ -71,6 +71,19 @@
 }
 
 /*
+ * Black, for whatever covers the globe. It has to be a picture of black: on a computer without graphics hardware, Chrome
+ * shows the wrong part of the globe as soon as a plain colour covers its whole width.
+ */
+@utility above-globe {
+  background-image: linear-gradient(var(--color-ink), var(--color-ink));
+
+  /* Here the colours that someone has chosen for their whole system count. */
+  @media (forced-colors: active) {
+    background: Canvas;
+  }
+}
+
+/*
  * The globe fills the window, and these areas float above it. "space" is the part they leave free, where the globe puts
  * whatever it shows. On a phone the sheet holds the list or the chosen city, on a wide screen the city has its own panel.
  */
