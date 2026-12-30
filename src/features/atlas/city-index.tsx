@@ -29,7 +29,7 @@ export function CityIndex({ entries, selectedId, onSelect, onLeave }: Props) {
   return (
     <ul ref={list} onKeyDown={(event) => moveBetweenRows(event, onLeave)}>
       {entries.map((entry) => (
-        <li key={entry.city.id}>
+        <li key={entry.city.id} className="border-line border-b">
           <CityRow
             entry={entry}
             id={rowId(entry.city.id)}

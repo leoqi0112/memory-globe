@@ -6,8 +6,8 @@ export type Brush = {
   density: number;
   /** Takes a globe with a radius of one, in MapLibre's axes, to the picture. */
   matrix: number[];
-  /** Sets a uniform of the shaders. */
-  set: (name: string, value: number | boolean | number[]) => void;
+  /** Sets a uniform of the shaders. A texture is named by the unit it is bound to. */
+  set: (name: string, value: number | boolean | number[] | { unit: number }) => void;
 };
 
 /** A layer with its own shaders. It has no data for them: they work out every corner from its number. */
@@ -59,6 +59,7 @@ export function shaderLayer(
           const place = placeOf(name);
           if (typeof value === "number") gl.uniform1f(place, value);
           else if (typeof value === "boolean") gl.uniform1i(place, Number(value));
+          else if (!Array.isArray(value)) gl.uniform1i(place, value.unit);
           else if (value.length === 2) gl.uniform2fv(place, value);
           else if (value.length === 3) gl.uniform3fv(place, value);
           else gl.uniformMatrix4fv(place, false, value);

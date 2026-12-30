@@ -4,8 +4,7 @@ import type { Dossier } from "@/domain/dossier";
 import { cityMapLink, michelinLink } from "@/domain/links";
 import { OutsideLink } from "./outside-link";
 
-const PILL =
-  "flex min-h-9 items-center gap-1.5 rounded-full border-2 px-3.5 py-1 font-bold text-[0.8125rem] transition-colors";
+const SHAPE = "flex min-h-9 items-center gap-2 text-[0.8125rem] transition-colors";
 
 type Props = {
   city: City;
@@ -16,27 +15,20 @@ type Props = {
 
 export function CityLinks({ city, michelin, change }: Props) {
   return (
-    <div className="mt-4 flex flex-wrap gap-2">
+    <div className="mt-3 flex flex-wrap items-center gap-x-6">
       {change && <ChangeButton key={city.id} {...change} />}
-      <PillLink href={cityMapLink(city)}>Google Maps</PillLink>
-      {michelin && <PillLink href={michelinLink(michelin.path)}>Michelin {michelin.lists}</PillLink>}
+      <GuideLink href={cityMapLink(city)}>Google Maps</GuideLink>
+      {michelin && <GuideLink href={michelinLink(michelin.path)}>Michelin {michelin.lists}</GuideLink>}
     </div>
   );
 }
 
-function PillLink({ href, children }: { href: string; children: ReactNode }) {
+function GuideLink({ href, children }: { href: string; children: ReactNode }) {
   return (
-    <OutsideLink href={href} className={`${PILL} border-line hover:border-ink`}>
+    <OutsideLink href={href} className={`${SHAPE} text-muted hover:text-paper`}>
       {children}
-      <svg
-        viewBox="0 0 12 12"
-        className="size-2.5 fill-none stroke-current"
-        strokeWidth="2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        aria-hidden="true"
-      >
-        <path d="M2 10 10 2M4 2h6v6" />
+      <svg viewBox="0 0 12 12" className="size-2.5 fill-none stroke-current" strokeWidth="1.25" aria-hidden="true">
+        <path d="m1.5 10.5 9-9M3.5 1.5h7v7" />
       </svg>
     </OutsideLink>
   );
@@ -62,7 +54,7 @@ function ChangeButton({ isIn, make }: NonNullable<Props["change"]>) {
   return (
     <>
       {state === "failed" && (
-        <p role="alert" className="w-full rounded-xl border-2 border-notice px-3 py-2 text-[0.8125rem] leading-5">
+        <p role="alert" className="my-1.5 w-full border-notice border-l-2 pl-3 text-[0.8125rem] leading-5">
           This change could not be saved. Reload the page and try again.
         </p>
       )}
@@ -70,7 +62,7 @@ function ChangeButton({ isIn, make }: NonNullable<Props["change"]>) {
         type="button"
         aria-disabled={state === "busy"}
         onClick={onClick}
-        className={`${PILL} cursor-pointer border-ink focus-visible:outline-2 focus-visible:outline-ink focus-visible:outline-offset-2 ${isIn ? "hover:bg-raised" : "bg-picked hover:bg-wished"}`}
+        className={`${SHAPE} cursor-pointer border px-3.5 focus-visible:outline-2 focus-visible:outline-paper focus-visible:outline-offset-2 ${isIn ? "border-line text-muted hover:border-faint hover:text-paper" : "border-faint hover:border-paper hover:bg-raised"}`}
       >
         {isIn ? "Remove from atlas" : "Add to atlas"}
       </button>

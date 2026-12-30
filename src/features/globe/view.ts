@@ -3,6 +3,19 @@ export type Frame = { width: number; height: number; top: number; right: number;
 
 type Place = { lng: number; lat: number };
 
+/** Where the globe appears in the window, and the camera that sees it. */
+export type Viewpoint = {
+  /** The middle of the globe and the radius of its outline, in pixels. */
+  x: number;
+  y: number;
+  radius: number;
+  /** The radius of the globe itself, which is larger than that of its outline. In pixels. */
+  size: number;
+  /** Where the camera is on a globe with a radius of one, and how high above it. */
+  camera: number[];
+  height: number;
+};
+
 const TILE_SIZE = 512;
 /** MapLibre's camera is this many window heights away from the point it looks at. */
 const CAMERA_DISTANCE = 1.5;

@@ -1,39 +1,22 @@
 @import "tailwindcss";
-@import "./fonts.css";
+@import "./newsreader.css";
+@import "@fontsource-variable/hanken-grotesk";
 
 @theme static {
-  /* These are the only colours in the app. Outlines and text share one ink, as on a painted animation cel. */
+  /* These are the only colours in the app, beside those of the Earth. */
   --color-*: initial;
-  --color-ink: #1b2a5c;
-  --color-muted: #4a5a8c;
-  --color-paper: #ffffff;
-  --color-raised: #e3f3ff;
-  --color-line: #d3e6f8;
-  --color-picked: #ffe27a;
-  --color-visited: #2f66ff;
-  --color-wished: #ffc62e;
-  --color-notice: #ff6b57;
+  --color-ink: #0c0c0d;
+  --color-raised: #171716;
+  --color-line: #2a2a28;
+  --color-paper: #ece8df;
+  --color-muted: #a5a198;
+  --color-faint: #857f75;
+  --color-visited: #5b9df9;
+  --color-wished: #8fb7c9;
+  --color-notice: #e8c27a;
 
-  --color-sky: #3ea5f8;
-  --color-bright-sky: #8fd4fb;
-  --color-haze: #ffeaf1;
-  --color-cloud: #ffffff;
-  --color-cloud-shade: #bcd6f8;
-  --color-far-cloud: #e2f3fe;
-  --color-far-cloud-shade: #c3e2fa;
-
-  --color-sea: #1fa7d8;
-  --color-shallows: #5fd0ea;
-  --color-land: #8ed86f;
-  --color-beach: #ffeeb0;
-  --color-ice: #f4fbff;
-  --color-sea-shade: #1682c4;
-  --color-shade: #a0bbf0;
-
-  --font-sans: "MPlus Rounded", ui-rounded, system-ui, sans-serif;
-
-  /* Goes a little too far and settles back. */
-  --ease-pop: cubic-bezier(0.3, 1.4, 0.5, 1);
+  --font-serif: "Newsreader", Georgia, serif;
+  --font-sans: "Hanken Grotesk Variable", system-ui, sans-serif;
 }
 
 /* A phone held sideways: too short for a sheet below the globe, so the list stands beside it. */
@@ -45,17 +28,16 @@
 
 @layer base {
   html {
-    background: var(--color-sky);
-    color: var(--color-ink);
-    color-scheme: light;
-    font-weight: 500;
+    background: var(--color-ink);
+    color: var(--color-paper);
+    color-scheme: dark;
     scrollbar-color: var(--color-line) transparent;
     -webkit-font-smoothing: antialiased;
   }
 
   ::selection {
     background: var(--color-visited);
-    color: var(--color-paper);
+    color: var(--color-ink);
   }
 
   .maplibregl-canvas:focus-visible {
@@ -63,8 +45,8 @@
   }
 
   main:has(.maplibregl-canvas:focus-visible) .globe-space {
-    outline: 3px solid var(--color-ink);
-    outline-offset: -6px;
+    outline: 2px solid var(--color-paper);
+    outline-offset: -4px;
   }
 }
 
@@ -82,7 +64,7 @@
 
 /* Softens the bottom edge of a scrolling list, to hint that it continues. The padding keeps the last row clear of it. */
 @utility fade-end {
-  --fade: min(2rem, 12dvh);
+  --fade: min(2.5rem, 12dvh);
   padding-bottom: var(--fade);
   scroll-padding-bottom: var(--fade);
   mask-image: linear-gradient(to top, transparent, black var(--fade));

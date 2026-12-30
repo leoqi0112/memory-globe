@@ -1,76 +1,61 @@
 type Draw = (pen: CanvasRenderingContext2D, colour: (name: string) => string) => void;
 
-/** The star that marks a wish, in a square of 16 by 16. The list and the globe both draw it. */
-export const STAR = starPath(8, 8.5, 6, 3.1);
-
-function starPath(x: number, y: number, outer: number, inner: number): string {
-  const corners = Array.from({ length: 10 }, (_, i) => {
-    const radius = i % 2 === 0 ? outer : inner;
-    const angle = (i * Math.PI) / 5;
-    return `${(x + radius * Math.sin(angle)).toFixed(2)} ${(y - radius * Math.cos(angle)).toFixed(2)}`;
-  });
-  return `M${corners.join("L")}Z`;
-}
-
-/** The flag that marks a stop on a trip to come, in the same square as the star: its pole and its cloth. */
-export const FLAG = { pole: "M4.5 14.5V2.75", cloth: "M4.5 2.75C7 1.5 9 4.25 12.75 2.75V8.75C9 10.25 7 7.5 4.5 8.75Z" };
+/** The ring that marks a wish: alone, or around the dot of a city that was visited. The list and the globe draw it. */
+export const RING = { alone: 4.5, around: 6.75, width: 1.5 };
+/** The ring of a stop on a planned trip is dashed, as the line that leads there. Five dashes, and the gaps between. */
+export const DASHED = [0.6, 0.4].map((share) => (share * 2 * Math.PI * RING.alone) / 5);
 
 /** The pictures the globe's style asks for by name, because MapLibre has no such shapes of its own. */
 const PICTURES = {
-  star(pen, colour) {
-    const star = new Path2D(STAR);
-    pen.translate(4, 4);
-    outline(pen, star, colour("paper"), 5);
-    outline(pen, star, colour("ink"), 2.25);
-    pen.fillStyle = colour("wished");
-    pen.fill(star);
-  },
-  flag(pen, colour) {
-    const [pole, cloth] = [new Path2D(FLAG.pole), new Path2D(FLAG.cloth)];
-    pen.translate(4, 4);
-    outline(pen, pole, colour("paper"), 4.75);
-    outline(pen, cloth, colour("paper"), 4.25);
-    outline(pen, pole, colour("ink"), 2);
-    outline(pen, cloth, colour("ink"), 1.5);
-    pen.fillStyle = colour("wished");
-    pen.fill(cloth);
+  wished: (pen, colour) => ring(pen, colour, RING.alone),
+  "wished-and-visited": (pen, colour) => ring(pen, colour, RING.around),
+  planned: (pen, colour) => ring(pen, colour, RING.alone, DASHED),
+  /** Around the chosen city, whatever its own mark. */
+  chosen(pen, colour) {
+    outline(pen, circle(13), colour("ink"), 3, 0.55);
+    outline(pen, circle(13), colour("paper"), 1.25);
   },
   /** A paper plane seen from above, on its way up. */
   plane(pen, colour) {
-    const [sheet, fold] = [
-      new Path2D("M0-12 9 8 2.6 6.2 0 9.8-2.6 6.2-9 8Z"),
-      new Path2D("M0-12 2.6 6.2 0 9.8-2.6 6.2Z"),
-    ];
-    pen.translate(14, 15);
-    outline(pen, sheet, colour("ink"), 2.5);
+    const sheet = new Path2D("M0-9 6.5 6.5 0 3.5-6.5 6.5Z");
+    outline(pen, sheet, colour("ink"), 2.5, 0.85);
     pen.fillStyle = colour("paper");
     pen.fill(sheet);
-    pen.fillStyle = colour("cloud-shade");
-    pen.fill(fold);
-    outline(pen, new Path2D("M2.6 6.2 0-11-2.6 6.2"), colour("ink"), 0.9);
-  },
-  /** The short lines that a comic draws around something to look at. */
-  burst(pen, colour) {
-    const lines = new Path2D();
-    for (let i = 0; i < 8; i++) {
-      const [x, y] = [Math.sin((i * Math.PI) / 4), Math.cos((i * Math.PI) / 4)];
-      lines.moveTo(28 + 15 * x, 28 + 15 * y);
-      lines.lineTo(28 + 23 * x, 28 + 23 * y);
-    }
-    outline(pen, lines, colour("paper"), 6.5);
-    outline(pen, lines, colour("ink"), 3);
+    // One wing lies in the shade.
+    pen.fillStyle = colour("muted");
+    pen.fill(new Path2D("M0-9 6.5 6.5 0 3.5Z"));
   },
   /** Nothing to see: it only keeps the names away from the marks. */
   transparent() {},
 } satisfies Record<string, Draw>;
 
-const SIZES: Record<keyof typeof PICTURES, number> = { star: 24, flag: 24, plane: 28, burst: 56, transparent: 14 };
+const SIZES: Record<keyof typeof PICTURES, number> = {
+  ...{ wished: 16, "wished-and-visited": 20, planned: 16, chosen: 32, plane: 24, transparent: 14 },
+};
 
-function outline(pen: CanvasRenderingContext2D, shape: Path2D, colour: string, width: number) {
-  pen.lineCap = pen.lineJoin = "round";
+/** Filled with ink, and with an edge of ink, so that it stands out from bright ground too. */
+function ring(pen: CanvasRenderingContext2D, colour: (name: string) => string, radius: number, dashes: number[] = []) {
+  pen.fillStyle = colour("ink");
+  pen.globalAlpha = 0.75;
+  pen.fill(circle(radius + 2));
+  pen.globalAlpha = 1;
+  pen.setLineDash(dashes);
+  outline(pen, circle(radius), colour("wished"), RING.width);
+}
+
+function circle(radius: number): Path2D {
+  const path = new Path2D();
+  path.arc(0, 0, radius, 0, 2 * Math.PI);
+  return path;
+}
+
+function outline(pen: CanvasRenderingContext2D, shape: Path2D, colour: string, width: number, strength = 1) {
+  pen.globalAlpha = strength;
+  pen.lineJoin = "round";
   pen.strokeStyle = colour;
   pen.lineWidth = width;
   pen.stroke(shape);
+  pen.globalAlpha = 1;
 }
 
 /** Fine enough for the screens of phones. */
@@ -83,6 +68,8 @@ export function drawPicture(name: string, colour: (name: string) => string): Ima
   const pen = Object.assign(document.createElement("canvas"), { width: size, height: size }).getContext("2d");
   if (!pen) return null;
   pen.scale(PIXEL_RATIO, PIXEL_RATIO);
+  // The middle of the picture is at zero.
+  pen.translate(SIZES[key] / 2, SIZES[key] / 2);
   PICTURES[key](pen, colour);
   return pen.getImageData(0, 0, size, size);
 }

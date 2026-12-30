@@ -12,14 +12,14 @@ export function CityRow({ entry, ...button }: Props) {
     <button
       {...button}
       type="button"
-      className="grid w-full cursor-pointer grid-cols-[auto_minmax(min(7rem,50%),1fr)_auto] items-baseline gap-x-2 rounded-2xl px-3 py-2.75 text-left transition-colors hover:bg-raised focus-visible:outline-2 focus-visible:outline-ink focus-visible:-outline-offset-2 aria-[current]:bg-picked forced-colors:aria-[current]:outline-2 forced-colors:aria-[current]:-outline-offset-2"
+      className="grid w-full cursor-pointer grid-cols-[auto_minmax(min(7rem,50%),1fr)_auto] items-baseline gap-x-3 px-5 py-2.5 text-left transition-colors hover:bg-raised focus-visible:outline-2 focus-visible:outline-paper focus-visible:-outline-offset-2 aria-[current]:bg-raised aria-[current]:shadow-[inset_2px_0_0_var(--color-paper)] lg:px-3 forced-colors:aria-[current]:outline-2 forced-colors:aria-[current]:-outline-offset-2"
     >
       <StatusMark visited={visits.length > 0} wished={wished} planned={planned} />
-      <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">
-        <span className="wrap-anywhere font-extrabold text-base leading-snug">{city.name}</span>
-        <span className="text-[0.8125rem] text-muted leading-4">{formatPlace(city)}</span>
+      <span className="flex min-w-0 flex-wrap items-baseline gap-x-2.5">
+        <span className="wrap-anywhere font-serif text-[1.1875rem] leading-snug">{city.name}</span>
+        <span className="text-[0.8125rem] text-faint leading-4">{formatPlace(city)}</span>
       </span>
-      <span className="flex flex-wrap justify-end gap-x-2 text-right text-[0.8125rem] text-muted tabular-nums leading-4">
+      <span className="flex flex-wrap justify-end gap-x-3 text-right text-[0.8125rem] text-muted tabular-nums leading-4">
         {wished && <span>Wishlist</span>}
         {planned && <span>{plannedYear === null ? "Planned" : `Planned ${plannedYear}`}</span>}
         {visits.length > 0 && <span>{latestYear === null ? "Visited" : `Visited ${latestYear}`}</span>}

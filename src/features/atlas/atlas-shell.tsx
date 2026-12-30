@@ -103,15 +103,15 @@ export function AtlasShell() {
       // Clipped rather than hidden, so that not even moving the focus can push the page out of place.
       className="atlas-layout relative isolate h-dvh overflow-clip"
     >
-      {/* On a phone the globe can come so close that it passes underneath the title. The haze keeps that readable. */}
-      <div className="pointer-events-none -z-10 -mb-10 bg-linear-to-b from-sky via-60% via-sky/85 to-transparent [grid-area:header] lg:hidden sideways:[grid-area:1/1/-1/2] sideways:mb-0 sideways:border-ink sideways:border-r-2 sideways:bg-none sideways:bg-paper" />
+      {/* Keeps the text readable when the globe is so close that it passes underneath. The list stays on plain black. */}
+      <div className="pointer-events-none -z-10 -mb-10 bg-linear-to-b from-ink via-60% via-ink/85 to-transparent [grid-area:header] lg:-mr-24 lg:mb-0 lg:bg-linear-to-r lg:from-ink lg:via-80% lg:via-ink lg:[grid-area:1/1/-1/2] sideways:[grid-area:1/1/-1/2] sideways:mb-0 sideways:border-line sideways:border-r sideways:bg-none sideways:bg-ink" />
 
-      {/* One card on a wide screen. On a phone the title lies above the globe and the list below it. */}
-      <div className="contents lg:m-6 lg:mr-0 lg:flex lg:max-h-[calc(100%-3rem)] lg:flex-col lg:self-start lg:overflow-clip lg:rounded-3xl lg:border-2 lg:border-ink lg:bg-paper lg:[grid-area:1/1/-1/2]">
-        <header className="pointer-events-none relative px-5 pt-5 pb-4 [grid-area:header] lg:px-5 lg:pt-5 lg:pb-3">
+      {/* One column on a wide screen. On a phone the title lies above the globe and the list below it. */}
+      <div className="contents lg:flex lg:max-h-full lg:flex-col lg:self-start lg:pl-6 lg:[grid-area:1/1/-1/2]">
+        <header className="pointer-events-none relative px-5 pt-5 pb-4 [grid-area:header] lg:px-3 lg:pt-9 lg:pb-0">
           <div className={search.isOpen ? "max-lg:invisible" : ""}>
-            <h1 className="font-extrabold text-[1.625rem] leading-tight tracking-[-0.01em]">Memory Globe</h1>
-            <p className="mt-1 min-h-5 text-[0.8125rem] leading-5" role="status">
+            <h1 className="font-serif text-[1.375rem] leading-tight">Memory Globe</h1>
+            <p className="mt-1.5 min-h-5 text-[0.8125rem] text-muted leading-5" role="status">
               {storage === "opening" && "Opening your atlas"}
               {(storage === "saved" || storage === "temporary") && summarise(entries, atlas)}
             </p>
@@ -148,10 +148,10 @@ export function AtlasShell() {
             data-part="list"
             // It is held back because cities that someone has added would push their way in among those already there.
             // On a phone it keeps its height, or a filter would move its own button from under the finger, and the globe.
-            className={`@container -mx-[3px] flex max-h-full min-h-[46dvh] flex-col self-start rounded-t-3xl border-2 border-ink border-b-0 bg-paper [grid-area:sheet] lg:mx-0 lg:min-h-0 lg:self-stretch lg:rounded-none lg:border-0 lg:[grid-area:1/1] sideways:ml-0 sideways:mr-0.5 sideways:min-h-0 sideways:rounded-none sideways:border-0 ${selected ? "max-lg:hidden" : ""} ${storage === "opening" ? "hold-back" : covered}`}
+            className={`@container flex max-h-full min-h-[46dvh] flex-col self-start bg-ink [grid-area:sheet] lg:min-h-0 lg:self-stretch lg:bg-transparent lg:[grid-area:1/1] sideways:mr-px sideways:min-h-0 ${selected ? "max-lg:hidden" : ""} ${storage === "opening" ? "hold-back" : covered}`}
           >
             {storage !== "newer" && <FilterBar filter={filter} onFilter={setFilter} />}
-            <div ref={list} className="fade-end overflow-y-auto overscroll-contain px-2">
+            <div ref={list} className="fade-end overflow-y-auto overscroll-contain">
               <CityIndex
                 entries={listed}
                 selectedId={selection?.city.id ?? null}
@@ -159,7 +159,7 @@ export function AtlasShell() {
                 onLeave={() => field.current?.focus()}
               />
               {listed.length === 0 && filter && (
-                <p className="px-3 py-3 text-[0.9375rem] text-muted leading-relaxed">{NOTHING[filter]}</p>
+                <p className="px-5 py-3 text-[0.9375rem] text-muted leading-relaxed lg:px-3">{NOTHING[filter]}</p>
               )}
             </div>
           </div>
@@ -167,10 +167,10 @@ export function AtlasShell() {
           {search.isOpen && (
             <div
               data-part="results"
-              className={`z-10 -mx-[3px] flex min-h-0 flex-col rounded-t-3xl border-2 border-ink border-b-0 bg-paper [grid-column:1/-1] [grid-row:2/-1] lg:mx-0 lg:rounded-none lg:border-0 lg:[grid-area:1/1] sideways:[grid-area:sheet] sideways:ml-0 sideways:mr-0.5 sideways:rounded-none sideways:border-0 ${search.typed === "" ? "lg:hidden" : ""}`}
+              className={`z-10 flex min-h-0 flex-col bg-ink [grid-column:1/-1] [grid-row:2/-1] lg:bg-transparent lg:[grid-area:1/1] sideways:[grid-area:sheet] sideways:mr-px ${search.typed === "" ? "lg:hidden" : ""}`}
             >
               {/* The padding lets the last row be moved above the keyboard of a phone. */}
-              <div className="fade-end overflow-y-auto overscroll-contain px-2 pt-2 max-lg:pb-[50dvh] lg:pt-0">
+              <div className="fade-end overflow-y-auto overscroll-contain max-lg:pb-[50dvh]">
                 <SearchResults
                   ref={results}
                   search={search}
@@ -244,11 +244,7 @@ function Notice({ storage, missing }: { storage: AtlasState["storage"]; missing:
   ].filter((message) => message !== false);
 
   return messages.map((message) => (
-    <p
-      key={message}
-      role="alert"
-      className="mt-3 rounded-xl border-2 border-notice bg-paper px-3 py-2 text-[0.8125rem] leading-5"
-    >
+    <p key={message} role="alert" className="mt-3 border-notice border-l-2 pl-3 text-[0.8125rem] leading-5">
       {message}
     </p>
   ));

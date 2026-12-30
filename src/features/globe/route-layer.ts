@@ -1,17 +1,8 @@
 import type { CustomLayerInterface } from "maplibre-gl";
-import type { Disc } from "./cel-layer";
 import { drawPicture } from "./marks";
 import { drawnOf, type Plane, sightOf } from "./planes";
 import { readColour, shaderLayer } from "./shader-layer";
-
-/** What the arcs need to know about the camera, beside where the globe appears. */
-export type Viewpoint = Disc & {
-  /** The radius of the globe itself, which is larger than that of its outline. In pixels. */
-  size: number;
-  /** Where the camera is on a globe with a radius of one, and how high above it. */
-  camera: number[];
-  height: number;
-};
+import type { Viewpoint } from "./view";
 
 /** How many straight pieces an arc is made of. */
 const PIECES = 64;
@@ -125,8 +116,8 @@ export function routeLayer(
     const now = performance.now();
     const { x, y, radius, size, camera, height } = viewpoint();
     const clamp = (value: number, least: number, most: number) => Math.min(Math.max(value, least), most);
-    const width = clamp(1.9 + size * 0.0021, 2.25, 4);
-    const border = 1.25;
+    const width = clamp(1.3 + size * 0.0008, 1.6, 2.4);
+    const border = 1;
     picture ??= pictureOfPlane(gl, colour);
     gl.bindTexture(gl.TEXTURE_2D, picture);
 
@@ -165,7 +156,7 @@ export function routeLayer(
           if (flying && sight) {
             const room = (Math.min(sight.along, 1 - sight.along) * leg.angle * size) / 36;
             set("drawn", sight.along);
-            set("reach", clamp(size * 0.03, 13, 16) * sight.size * Math.min(1, room) * density);
+            set("reach", clamp(size * 0.02, 9, 12) * sight.size * Math.min(1, room) * density);
             gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
           } else {
             set("drawn", drawnOf(plane, i, now));

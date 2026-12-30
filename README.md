@@ -53,14 +53,20 @@ BASE_URL=https://leoqi0112.github.io/memory-globe/ npm run test:browser   # test
 | `src/culture`        | `CultureSource`, the one interface that books, films and series come through.             |
 | `src/storage`        | `AtlasRepository`, the one interface the app saves through, and its two engines.          |
 | `src/features/atlas` | The screens and the state behind them.                                                    |
-| `src/features/globe` | The globe, its routes and the sky: how they look, and where camera and planes go.         |
+| `src/features/globe` | The Earth, its sea and the routes: how they look, and where camera and planes go.         |
 | `app`                | The page, its fonts, its colours and its layout.                                          |
-| `scripts`            | Pack the land and the list of places, and draw the clouds. Only needed to change these.   |
+| `scripts`            | Pack the maps of the Earth and the list of places. Only needed to change these.           |
 
-[MapLibre](https://maplibre.org) draws the globe, with outlines from [Natural Earth](https://www.naturalearthdata.com),
-which are in the public domain. They are part of the app, so it needs neither a map service nor a key. The list of places
-is part of it too. It comes from Natural Earth and [Wikidata](https://www.wikidata.org), whose data anyone may use freely.
-The search puts those places first that the most languages of Wikipedia and Wikivoyage have a page about.
+The globe is a relief of the real Earth. Its heights and depths come from
+[ETOPO 2022](https://www.ncei.noaa.gov/products/etopo-global-relief-model) by NOAA, its colours from
+[Blue Marble](https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/) by NASA Earth Observatory, and
+its coasts from [Natural Earth](https://www.naturalearthdata.com). From so far away nobody could see mountains as high as
+they really are, so they are drawn up to 21 times as high. [MapLibre](https://maplibre.org) moves the camera and draws the
+marks and names. All of this is part of the app, so it needs neither a map service nor a key.
+
+The list of places is part of it too. It comes from Natural Earth and [Wikidata](https://www.wikidata.org), whose data
+anyone may use freely. The search puts those places first that the most languages of Wikipedia and Wikivoyage have a page
+about.
 
 The app itself asks no other site for anything. Links to Google Maps, the Michelin Guide, Open Library and TMDB open in a
 new tab, and only when you follow them.

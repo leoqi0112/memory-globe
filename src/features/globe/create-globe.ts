@@ -4,13 +4,14 @@ import type { CityEntry } from "@/domain/atlas";
 import type { City } from "@/domain/city";
 import type { CityId } from "@/domain/ids";
 import type { Trip } from "@/domain/trip";
-import { celLayer } from "./cel-layer";
+import { earthLayer } from "./earth-layer";
+import { decodeEarth, type EarthFiles, loadFinerRelief } from "./earth-maps";
 import { mapStyle } from "./map-style";
 import { drawPicture, PIXEL_RATIO } from "./marks";
 import { advance, isMoving, land, type Plane, planesFor, visit } from "./planes";
-import { routeLayer, type Viewpoint } from "./route-layer";
+import { routeLayer } from "./route-layer";
 import { type Route, routesOf, vectorOf } from "./routes";
-import { moveClouds } from "./sky";
+import { flow, INTERVAL, newSea, paceOf } from "./sea";
 import {
   cameraHeight,
   type Frame,
@@ -19,6 +20,7 @@ import {
   radiusForOutline,
   radiusForZoom,
   sameFrame,
+  type Viewpoint,
   zoomForRadius,
 } from "./view";
 
@@ -37,21 +39,21 @@ export type Globe = {
 
 export type GlobeEvents = {
   onSelect: (city: City) => void;
+  /** It can be seen: for the first time, or again after it was lost. */
   onReady: () => void;
   /** Something it cannot do without did not arrive. */
   onFailed: () => void;
   /** The browser has taken the graphics away. It usually gives them back after a moment. */
   onLost: () => void;
-  onRestored: () => void;
 };
 
 const START = { lng: -20, lat: 18 };
-const NAMES_FONT = '800 1em "MPlus Rounded"';
+const NAMES_FONT = "1em Newsreader";
 const DEGREES_PER_SECOND = 2;
 /** How much of the free space the whole globe takes up. */
 const FILL = 0.9;
-/** Closer than this, the outlines of the land look rough. The globe's radius in pixels. */
-const LARGEST_RADIUS = 6000;
+/** Closer than this, the Earth looks blurred. The globe's radius in pixels. */
+const LARGEST_RADIUS = 3000;
 /** Where the map data ends. Beyond it lie only the poles. */
 const HIGHEST_LATITUDE = 85;
 /** From one point to the one opposite, in metres. */
@@ -66,7 +68,12 @@ const STEPS: Record<string, [number, number]> = {
   ArrowDown: [0, 100],
 };
 
-export function createGlobe(container: HTMLElement, sky: HTMLElement, firstFrame: Frame, events: GlobeEvents): Globe {
+export function createGlobe(
+  container: HTMLElement,
+  firstFrame: Frame,
+  earth: Promise<EarthFiles>,
+  events: GlobeEvents,
+): Globe {
   let frame = firstFrame;
   let entries: CityEntry[] = [];
   let routes: Route[] = [];
@@ -78,6 +85,8 @@ export function createGlobe(container: HTMLElement, sky: HTMLElement, firstFrame
   /** Whether a person has moved the globe themselves since then. */
   let moved = false;
 
+  const calm = matchMedia("(prefers-reduced-motion: reduce)");
+  const listening = new AbortController();
   const theme = getComputedStyle(container);
   const colour = (name: string) => theme.getPropertyValue(`--color-${name}`).trim();
   const map = new maplibregl.Map({
@@ -169,36 +178,71 @@ export function createGlobe(container: HTMLElement, sky: HTMLElement, firstFrame
   function movePlanes(now: number) {
     const visible = planes.filter(({ route }) => shown.includes(route.isPlanned ? "planned" : "completed"));
     for (const plane of visible) calm.matches ? land(plane) : advance(plane, now, turning !== 0);
-    if (visible.some((plane) => isMoving(plane, now))) map.triggerRepaint();
+    if (visible.some((plane) => isMoving(plane, now))) {
+      map.triggerRepaint();
+      stir();
+    }
     return visible;
   }
 
-  // This happens again when the browser gives the graphics back, and by then it has forgotten the layer.
-  map.on("style.load", () => {
-    map.addLayer(celLayer(whereabouts, colour), "specks");
+  const sea = newSea();
+  let nextPicture = 0;
+
+  /** The sea moves for as long as someone is there or something else moves, and calms down soon after. */
+  function stir() {
+    const isStill = paceOf(sea, performance.now()) === 0;
+    sea.stirred = performance.now();
+    if (isStill && !calm.matches) map.triggerRepaint();
+  }
+  map.on("move", stir);
+  for (const type of ["pointermove", "pointerdown", "wheel", "keydown"])
+    window.addEventListener(type, stir, { capture: true, passive: true, signal: listening.signal });
+
+  /** How long the sea has been moving when this picture is drawn. */
+  function secondsOfSea() {
+    const now = performance.now();
+    if (!calm.matches) flow(sea, now);
+    clearTimeout(nextPicture);
+    if (!calm.matches && paceOf(sea, now) > 0)
+      nextPicture = window.setTimeout(() => !listening.signal.aborted && map.triggerRepaint(), INTERVAL);
+    return sea.age / 1000;
+  }
+
+  let isReady = false;
+  const isLoaded = map.once("load");
+  // This happens again when the browser gives the graphics back, and by then it has forgotten the layers.
+  map.on("style.load", async () => {
     map.addLayer(routeLayer(viewpoint, movePlanes, colour), "specks");
     void draw();
+    try {
+      const maps = await decodeEarth(await earth);
+      if (listening.signal.aborted || map.getLayer("earth")) return;
+      // The finer relief takes up more memory than a phone can spare.
+      const refine = matchMedia("(width >= 64rem)").matches ? loadFinerRelief : null;
+      const options = { maps, refine, viewpoint, seconds: secondsOfSea, isCalm: () => calm.matches };
+      map.addLayer(earthLayer({ ...options, repaint: () => map.triggerRepaint() }), "routes");
+    } catch (error) {
+      console.warn("The Earth could not be loaded:", error);
+      events.onFailed();
+      return;
+    }
+    await Promise.all([isLoaded, map.once("render")]);
+    isReady = true;
+    launch();
+    events.onReady();
   });
   map.setMissingStyleImageResolver((id) => {
     const picture = drawPicture(id, colour);
     if (picture) map.addImage(id, picture, { pixelRatio: PIXEL_RATIO });
-  });
-  let isReady = false;
-  map.once("load", () => {
-    isReady = true;
-    launch();
-    events.onReady();
   });
   map.on("error", ({ error }) => {
     console.warn("The globe reported a problem:", error);
     if (!isReady) events.onFailed();
   });
   map.on("webglcontextlost", events.onLost);
-  map.on("webglcontextrestored", events.onRestored);
 
   // ---- Moving it
 
-  const listening = new AbortController();
   let turning = 0;
   function stopTurning() {
     cancelAnimationFrame(turning);
@@ -206,7 +250,6 @@ export function createGlobe(container: HTMLElement, sky: HTMLElement, firstFrame
   }
 
   // Until someone does something, the globe turns once around, unless this computer can hardly keep up with it.
-  const calm = matchMedia("(prefers-reduced-motion: reduce)");
   if (!calm.matches) {
     let last = performance.now();
     let turned = 0;
@@ -281,25 +324,16 @@ export function createGlobe(container: HTMLElement, sky: HTMLElement, firstFrame
     return radiusForZoom(map.getZoom(), map.getCenter().lat);
   }
 
-  function whereabouts() {
-    const { x, y } = map.project(map.getCenter());
-    return { x, y, radius: outlineOf(radiusNow(), frame.height) };
-  }
-
   function viewpoint(): Viewpoint {
+    const { x, y } = map.project(map.getCenter());
     const size = radiusNow();
     return {
-      ...whereabouts(),
-      size,
+      ...{ x, y, size },
+      radius: outlineOf(size, frame.height),
       camera: vectorOf(map.getCenter()),
       height: cameraHeight(size, frame.height),
     };
   }
-
-  /** Seen from a camera that circles the globe, whatever lies behind it passes the other way. */
-  const moveSky = () => moveClouds(sky, 1 - (map.getCenter().lng - START.lng) / 360);
-  map.on("move", moveSky);
-  moveSky();
 
   // ---- Choosing on it
 

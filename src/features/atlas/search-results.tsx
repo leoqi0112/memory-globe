@@ -22,7 +22,7 @@ export function SearchResults({ ref, search, atlas, onSelect, onLeave }: Props) 
   const rows = (cities: City[]) => (
     <ul>
       {cities.map((city) => (
-        <li key={city.id}>
+        <li key={city.id} className="border-line border-b">
           <CityRow entry={entryOf(city, atlas)} onClick={() => onSelect(city)} />
         </li>
       ))}
@@ -47,7 +47,9 @@ export function SearchResults({ ref, search, atlas, onSelect, onLeave }: Props) 
       {inAtlas.length > 0 && rows(inAtlas)}
       {others.length > 0 && (
         <>
-          <h2 className="px-3 pt-4 pb-1 font-bold text-[0.8125rem] text-muted">Not in your atlas yet</h2>
+          <h2 className="border-line border-b px-5 pt-6 pb-2.5 text-[0.8125rem] text-muted lg:px-3">
+            Not in your atlas yet
+          </h2>
           {rows(others)}
         </>
       )}
@@ -58,7 +60,7 @@ export function SearchResults({ ref, search, atlas, onSelect, onLeave }: Props) 
           <button
             type="button"
             onClick={search.load}
-            className="cursor-pointer font-bold text-ink underline underline-offset-3 focus-visible:outline-2 focus-visible:outline-ink"
+            className="cursor-pointer text-paper underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-paper"
           >
             Try again
           </button>
@@ -69,5 +71,5 @@ export function SearchResults({ ref, search, atlas, onSelect, onLeave }: Props) 
 }
 
 function Note({ children }: { children: ReactNode }) {
-  return <p className="px-3 py-3 text-[0.9375rem] text-muted leading-relaxed">{children}</p>;
+  return <p className="px-5 py-3 text-[0.9375rem] text-muted leading-relaxed lg:px-3">{children}</p>;
 }

@@ -5,7 +5,7 @@ import type { CityEntry } from "@/domain/atlas";
 import type { City } from "@/domain/city";
 import type { Trip } from "@/domain/trip";
 import type { Globe as Handle } from "./create-globe";
-import { Sky } from "./sky";
+import { loadEarth } from "./earth-maps";
 import type { Frame } from "./view";
 
 type Props = {
@@ -22,7 +22,6 @@ type Props = {
 
 export function Globe({ entries, trips, cities, shown, selection, onSelect }: Props) {
   const host = useRef<HTMLDivElement>(null);
-  const sky = useRef<HTMLDivElement>(null);
   const space = useRef<HTMLDivElement>(null);
   const [globe, setGlobe] = useState<Handle | null>(null);
   const [state, setState] = useState<keyof typeof NOTES>("loading");
@@ -30,15 +29,17 @@ export function Globe({ entries, trips, cities, shown, selection, onSelect }: Pr
   useEffect(() => {
     let created: Handle | undefined;
     let gone = false;
+    // Both at once. If the maps do not arrive, the globe itself says so.
+    const earth = loadEarth();
+    earth.catch(() => {});
     import("./create-globe")
       .then(({ createGlobe }) => {
-        if (gone || !host.current || !sky.current || !space.current) return;
-        created = createGlobe(host.current, sky.current, frameOf(host.current, space.current), {
+        if (gone || !host.current || !space.current) return;
+        created = createGlobe(host.current, frameOf(host.current, space.current), earth, {
           onSelect,
           onReady: () => setState("ready"),
           onFailed: () => setState("failed"),
           onLost: () => setState("lost"),
-          onRestored: () => setState("ready"),
         });
         setGlobe(created);
       })
@@ -74,7 +75,6 @@ export function Globe({ entries, trips, cities, shown, selection, onSelect }: Pr
 
   return (
     <>
-      <Sky ref={sky} />
       <div
         data-state={state}
         // It fades in, but goes at once: a canvas that has lost its graphics turns white.
@@ -87,7 +87,7 @@ export function Globe({ entries, trips, cities, shown, selection, onSelect }: Pr
         {NOTES[state] && (
           <p
             role="alert"
-            className="pointer-events-auto max-w-xs text-pretty rounded-2xl border-2 border-ink bg-paper px-5 py-4 text-center text-sm leading-relaxed"
+            className="pointer-events-auto max-w-xs text-pretty text-center text-muted text-sm leading-relaxed"
           >
             {NOTES[state]}
           </p>

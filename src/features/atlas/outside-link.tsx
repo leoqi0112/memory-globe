@@ -7,7 +7,7 @@ export function OutsideLink({ children, className, ...link }: ComponentProps<"a"
       {...link}
       target="_blank"
       rel="noreferrer"
-      className={`focus-visible:outline-2 focus-visible:outline-ink focus-visible:outline-offset-2 ${className}`}
+      className={`focus-visible:outline-2 focus-visible:outline-paper focus-visible:outline-offset-2 ${className}`}
     >
       {children}
     </a>
