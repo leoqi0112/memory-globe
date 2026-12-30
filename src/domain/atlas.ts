@@ -35,11 +35,17 @@ export type CityEntry = {
 
 const byName = new Intl.Collator("en", { sensitivity: "base", numeric: true });
 
-/** The atlas index: every known city in alphabetical order, joined with what the person has recorded about it. */
-export function buildIndex(curated: City[], atlas: Atlas): CityEntry[] {
+/** Every known city in alphabetical order. */
+export function allCities(curated: City[], added: City[]): City[] {
   const cities = new Map<CityId, City>();
-  for (const city of [...atlas.cities, ...curated]) cities.set(city.id, city);
+  for (const city of [...added, ...curated]) cities.set(city.id, city);
+  return [...cities.values()].sort(
+    (a, b) => byName.compare(a.name, b.name) || byName.compare(formatPlace(a) ?? "", formatPlace(b) ?? ""),
+  );
+}
 
+/** The atlas index: every known city, joined with what the person has recorded about it. */
+export function buildIndex(curated: City[], atlas: Atlas): CityEntry[] {
   const visits = groupBy(atlas.visits, (visit) => visit.cityId);
   const wished = new Set(atlas.wishes.map((wish) => wish.cityId));
   const stops = groupBy(
@@ -47,24 +53,22 @@ export function buildIndex(curated: City[], atlas: Atlas): CityEntry[] {
     ({ stop }) => stop.cityId,
   );
 
-  return [...cities.values()]
-    .sort((a, b) => byName.compare(a.name, b.name) || byName.compare(formatPlace(a) ?? "", formatPlace(b) ?? ""))
-    .map((city) => {
-      const cityVisits = (visits.get(city.id) ?? []).toSorted(latestFirst);
-      const latest = cityVisits[0];
-      const cityStops = stops.get(city.id) ?? [];
-      const plans = cityStops.map(({ trip }) => trip).filter(({ status }) => status === "planned");
-      const [firstStart] = plans.flatMap(({ start }) => start ?? []).toSorted();
-      return {
-        city,
-        visits: cityVisits,
-        wished: wished.has(city.id),
-        latestYear: latest?.start ? yearOf(latest.end ?? latest.start) : null,
-        stops: cityStops,
-        planned: plans.length > 0,
-        plannedYear: firstStart ? yearOf(firstStart) : null,
-      };
-    });
+  return allCities(curated, atlas.cities).map((city) => {
+    const cityVisits = (visits.get(city.id) ?? []).toSorted(latestFirst);
+    const latest = cityVisits[0];
+    const cityStops = stops.get(city.id) ?? [];
+    const plans = cityStops.map(({ trip }) => trip).filter(({ status }) => status === "planned");
+    const [firstStart] = plans.flatMap(({ start }) => start ?? []).toSorted();
+    return {
+      city,
+      visits: cityVisits,
+      wished: wished.has(city.id),
+      latestYear: latest?.start ? yearOf(latest.end ?? latest.start) : null,
+      stops: cityStops,
+      planned: plans.length > 0,
+      plannedYear: firstStart ? yearOf(firstStart) : null,
+    };
+  });
 }
 
 /** One city as the index would show it, whether or not it is in the atlas. */

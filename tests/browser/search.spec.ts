@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { choose, expect, results, rowOf, searchField, searchFor, test, withDatabase } from "./fixtures";
+import { choose, expect, refuseToSave, results, rowOf, searchField, searchFor, test, withDatabase } from "./fixtures";
 
 const summary = "7 visited, 4 on the wishlist, all invented samples";
 
@@ -197,7 +197,7 @@ test.describe("when something goes wrong", () => {
   test.use({
     // Playwright takes a list of two for something else.
     expectedConsole: [
-      /^warning: The (list of places could not be loaded|atlas could not be changed)|^error: Failed to load resource/,
+      /^warning: The (list of places could not be loaded|atlas could not be saved)|^error: Failed to load resource/,
     ],
   });
 
@@ -220,27 +220,21 @@ test.describe("when something goes wrong", () => {
     await expect(found(page).first()).toHaveAccessibleName("Oslo Norway");
   });
 
-  test("says when a place could not be saved, and leaves the atlas as it was", async ({ page }) => {
+  test("keeps a place that could not be saved in sight, and saves it as soon as that is possible", async ({ page }) => {
     await openAtlas(page);
     await searchFor(page, "kyoto");
     await found(page).first().click();
-    await page.evaluate(() => {
-      const { put } = IDBObjectStore.prototype;
-      Object.assign(window, { allowSaving: () => Object.assign(IDBObjectStore.prototype, { put }) });
-      IDBObjectStore.prototype.put = () => {
-        throw new DOMException("The disk is full", "QuotaExceededError");
-      };
-    });
+    const allowSaving = await refuseToSave(page);
     await page.getByRole("button", { name: "Add to atlas" }).click();
-    const alert = page.getByText("This change could not be saved. Reload the page and try again.");
+    const alert = page.getByRole("alert").filter({ hasText: "Your latest changes could not be saved." });
     await expect(alert).toBeVisible();
-    await expect(alert).toHaveRole("alert");
-    await expect(rowOf(page, "Kyoto")).toHaveCount(0);
-
-    await page.evaluate(() => (window as unknown as { allowSaving: () => void }).allowSaving());
-    await page.getByRole("button", { name: "Add to atlas" }).click();
     await expect(rowOf(page, "Kyoto")).toHaveCount(1);
+    expect(await withDatabase(page)).toMatchObject({ cities: 0 });
+
+    await allowSaving();
+    await page.getByRole("button", { name: "Try again" }).click();
     await expect(alert).toHaveCount(0);
+    expect(await withDatabase(page)).toMatchObject({ cities: 1 });
   });
 });
 

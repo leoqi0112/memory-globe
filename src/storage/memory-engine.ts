@@ -19,8 +19,8 @@ export function memoryEngine(): StorageEngine {
             const inKeyOrder = [...records(name)].sort(([a], [b]) => (a < b ? -1 : 1));
             return structuredClone(inKeyOrder.map(([, record]) => record));
           },
-          put: async (name, record) => void records(name).set(keyOf(name, record), structuredClone(record)),
-          delete: async (name, key) => void records(name).delete(key),
+          put: (name, record) => void records(name).set(keyOf(name, record), structuredClone(record)),
+          delete: (name, key) => void records(name).delete(key),
         });
         if (mode === "readwrite") saved = draft;
         return result;

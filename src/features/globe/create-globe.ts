@@ -76,6 +76,8 @@ export function createGlobe(
 ): Globe {
   let frame = firstFrame;
   let entries: CityEntry[] = [];
+  /** What the marks show at the moment. */
+  let drawn = "";
   let routes: Route[] = [];
   /** One for each route. Those of the routes that are not shown wait, so that they need not draw their line again. */
   let planes: Plane[] = [];
@@ -151,21 +153,24 @@ export function createGlobe(
   }
 
   function put(marked: CityEntry[], named: boolean) {
-    void map.getSource<maplibregl.GeoJSONSource>("cities")?.setData({
-      type: "FeatureCollection",
-      features: marked.map(({ city, visits, wished, planned }) => ({
-        type: "Feature",
-        properties: {
-          id: city.id,
-          name: named ? city.name : "",
-          visited: visits.length > 0,
-          wished,
-          planned,
-          chosen: city.id === aim?.city.id,
-        },
-        geometry: { type: "Point", coordinates: [city.lng, city.lat] },
-      })),
-    });
+    const features = marked.map(({ city, visits, wished, planned }) => ({
+      type: "Feature" as const,
+      properties: {
+        id: city.id,
+        name: named ? city.name : "",
+        visited: visits.length > 0,
+        wished,
+        planned,
+        chosen: city.id === aim?.city.id,
+      },
+      geometry: { type: "Point" as const, coordinates: [city.lng, city.lat] },
+    }));
+    const next = JSON.stringify(features);
+    const source = map.getSource<maplibregl.GeoJSONSource>("cities");
+    // Someone who writes a note changes their atlas with every letter, but none of this.
+    if (!source || next === drawn) return;
+    drawn = next;
+    void source.setData({ type: "FeatureCollection", features });
   }
 
   /** A plane draws the line of its route the first time it flies, so it waits until the globe is there to be seen. */
@@ -213,6 +218,7 @@ export function createGlobe(
   // This happens again when the browser gives the graphics back, and by then it has forgotten the layers.
   map.on("style.load", async () => {
     map.addLayer(routeLayer(viewpoint, movePlanes, colour), "specks");
+    drawn = "";
     void draw();
     try {
       const maps = await decodeEarth(await earth);

@@ -5,6 +5,7 @@ import { flushSync } from "react-dom";
 import { CURATED_CITIES } from "@/data/cities";
 import {
   type Atlas,
+  allCities,
   buildIndex,
   type CityEntry,
   countWithoutCity,
@@ -20,16 +21,21 @@ import { Globe } from "../globe/globe";
 import { type AtlasState, useAtlas } from "./atlas-store";
 import { CityIndex, rowId } from "./city-index";
 import { CityPanel } from "./city-panel";
+import { Colophon } from "./colophon";
 import { FilterBar } from "./filter-bar";
 import { SearchField } from "./search-field";
 import { SearchResults } from "./search-results";
+import { UnsavedNotice } from "./unsaved-notice";
 import { useSearch } from "./use-search";
+import { useStorage } from "./use-storage";
 
 export function AtlasShell() {
-  const { storage, atlas, unreadable, selection, open, select, deselect, addCity, removeCity } = useAtlas();
+  const { storage, atlas, unreadable, isUnsaved, selection, select, deselect, addCity, removeCity } = useAtlas();
+  useStorage();
   const [filter, setFilter] = useState<Filter | null>(null);
   const entries = useMemo(() => buildIndex(CURATED_CITIES, atlas), [atlas]);
-  const cities = useMemo(() => entries.map(({ city }) => city), [entries]);
+  // On its own, because the search and the globe have to start afresh whenever it changes.
+  const cities = useMemo(() => allCities(CURATED_CITIES, atlas.cities), [atlas.cities]);
   const listed = useMemo(() => entries.filter((entry) => passes(entry, filter)), [entries, filter]);
   const search = useSearch(cities);
 
@@ -48,10 +54,6 @@ export function AtlasShell() {
   const panel = useRef<HTMLElement>(null);
   const lastId = useRef(selection?.city.id);
 
-  useEffect(() => {
-    void open();
-  }, [open]);
-
   // Opening a city can hide the row that had the focus, and closing it removes the button that did.
   useEffect(() => {
     panel.current?.scrollTo(0, 0);
@@ -62,6 +64,14 @@ export function AtlasShell() {
       (document.getElementById(rowId(lastId.current)) ?? tabStop(list.current))?.focus();
     lastId.current = selection?.city.id;
   }, [selection]);
+
+  // The notice about unsaved changes takes its buttons with it.
+  const wasUnsaved = useRef(isUnsaved);
+  useEffect(() => {
+    if (wasUnsaved.current && !isUnsaved && document.activeElement === document.body)
+      (panel.current ?? tabStop(list.current))?.focus({ preventScroll: true });
+    wasUnsaved.current = isUnsaved;
+  }, [isUnsaved]);
 
   function choose(city: City) {
     select(city);
@@ -139,7 +149,15 @@ export function AtlasShell() {
               Memory Globe needs JavaScript. Without it, only this list appears.
             </p>
           </noscript>
-          <Notice storage={storage} missing={unreadable + countWithoutCity(atlas, entries)} />
+          <Notice
+            storage={storage}
+            missing={Object.values(unreadable).flat().length + countWithoutCity(atlas, entries)}
+          />
+          {isUnsaved && !selection && (
+            <div className="pointer-events-auto mt-3">
+              <UnsavedNotice />
+            </div>
+          )}
         </header>
 
         {/* The results of a search lie on top of the list, which keeps its place. On a phone they cover the globe too. */}
@@ -161,6 +179,7 @@ export function AtlasShell() {
               {listed.length === 0 && filter && (
                 <p className="px-5 py-3 text-[0.9375rem] text-muted leading-relaxed lg:px-3">{NOTHING[filter]}</p>
               )}
+              <Colophon />
             </div>
           </div>
 
@@ -237,7 +256,7 @@ function summarise(entries: CityEntry[], atlas: Atlas): string {
 function Notice({ storage, missing }: { storage: AtlasState["storage"]; missing: number }) {
   const messages = [
     storage === "temporary" &&
-      "This browser's storage could not be opened, so nothing you do here will be saved. Anything saved earlier has not been changed.",
+      "This browser's storage could not be opened, so nothing you do here will be saved. You can export it, below the list. Anything saved earlier has not been changed.",
     storage === "newer" &&
       "This atlas was saved by a newer version of Memory Globe. It has not been changed. Open it with that version.",
     missing > 0 && `${missing} saved ${missing === 1 ? "entry" : "entries"} could not be shown. Nothing was deleted.`,

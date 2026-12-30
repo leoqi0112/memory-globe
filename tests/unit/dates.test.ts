@@ -1,5 +1,15 @@
 import { describe, expect, it, test } from "vitest";
-import { datesInOrder, formatDate, formatDateRange, PartialDate, yearOf } from "@/domain/dates";
+import {
+  type DateFields,
+  datesInOrder,
+  formatDate,
+  formatDateRange,
+  PartialDate,
+  readStay,
+  today,
+  toFields,
+  yearOf,
+} from "@/domain/dates";
 
 test("the suite runs behind UTC, where naive date handling breaks", () => {
   expect(new Date(2024, 0, 1).getTimezoneOffset()).toBe(480);
@@ -78,5 +88,55 @@ describe("formatting", () => {
   ])("writes %s to %s as %s", (start, end, expected) => {
     // The space around the dash is the platform's choice and differs between browsers.
     expect(formatDateRange(start, end).replace(/\s*–\s*/g, "–")).toBe(expected);
+  });
+});
+
+test("today is the day where the person is, not the one in Greenwich", () => {
+  expect(today(new Date("2026-12-31T05:00:00Z"))).toBe("2026-12-30");
+  expect(today(new Date("2026-03-02T20:00:00Z"))).toBe("2026-03-02");
+});
+
+describe("dates that someone fills in", () => {
+  const TODAY = "2026-12-30";
+  /** Written as day/month/year, where each part can be missing. */
+  const fields = (text: string): DateFields => {
+    const [day = "", month = "", year = ""] = text.split("/");
+    return { day, month, year };
+  };
+
+  it.each([
+    ["//", "//", null, null],
+    ["//2024", "//", "2024", null],
+    ["/10/2024", "//", "2024-10", null],
+    ["5/10/2024", "07/10/2024", "2024-10-05", "2024-10-07"],
+    ["29/02/2024", "//2024", "2024-02-29", "2024"],
+    ["30/12/2026", "//", "2026-12-30", null],
+    ["/12/2026", "//", "2026-12", null],
+    ["29/12/2026", "3/01/2027", "2026-12-29", "2027-01-03"],
+  ])("reads %s to %s", (from, until, start, end) => {
+    expect(readStay(fields(from), fields(until), TODAY)).toEqual({ start, end });
+  });
+
+  it.each([
+    ["5//2024", "//", "from", "Choose the month as well, or leave out the day."],
+    ["5//", "//", "from", "Choose the month as well, or leave out the day."],
+    ["/10/", "//", "from", "Add the year."],
+    ["//24", "//", "from", "Write the year with four digits."],
+    ["//1850", "//", "from", "The year has to be between 1900 and 2100."],
+    ["31/04/2024", "//", "from", "April 2024 has no day 31."],
+    ["0/04/2024", "//", "from", "April 2024 has no day 0."],
+    ["29/02/2023", "//", "from", "February 2023 has no day 29."],
+    ["31/12/2026", "//", "from", "This date is still to come."],
+    ["//2027", "//", "from", "This date is still to come."],
+    ["//", "//2024", "from", "Fill in when it began, too."],
+    ["//2024", "5//2024", "until", "Choose the month as well, or leave out the day."],
+    ["//2024", "//2023", "until", "It cannot end before it began."],
+    ["7/10/2024", "5/10/2024", "until", "It cannot end before it began."],
+  ])("says what is wrong with %s to %s", (from, until, at, problem) => {
+    expect(readStay(fields(from), fields(until), TODAY)).toEqual({ at, problem });
+  });
+
+  it.each([null, "2024", "2024-10", "2024-10-05"])("shows %s in the fields it came from", (date) => {
+    expect(readStay(toFields(date), toFields(null), TODAY)).toEqual({ start: date, end: null });
   });
 });

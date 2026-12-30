@@ -46,6 +46,49 @@ function toUtc(date: PartialDate): number {
   return Date.UTC(year, month - 1, day);
 }
 
+/** The day it is where the person is, which may differ from the one in Greenwich. */
+export function today(now = new Date()): PartialDate {
+  const [year, month, day] = [now.getFullYear(), now.getMonth() + 1, now.getDate()];
+  return [year, month, day].map((part) => String(part).padStart(2, "0")).join("-");
+}
+
+/** A date the way someone fills it in. The month is "01" to "12", and any field can be empty. */
+export type DateFields = { day: string; month: string; year: string };
+
+export function toFields(date: PartialDate | null): DateFields {
+  const [year = "", month = "", day = ""] = (date ?? "").split("-");
+  return { day: day.replace(/^0/, ""), month, year };
+}
+
+export type Stay = { start: PartialDate | null; end: PartialDate | null };
+export type Problem = { problem: string; at: "from" | "until" };
+
+/** The dates of a visit from what someone has filled in, or what is still wrong with it. */
+export function readStay(from: DateFields, until: DateFields, latest = today()): Stay | Problem {
+  const [start, end] = [readFields(from), readFields(until)];
+  if (start.problem) return { problem: start.problem, at: "from" };
+  if (start.date && start.date > latest) return { problem: "This date is still to come.", at: "from" };
+  if (end.problem) return { problem: end.problem, at: "until" };
+  if (end.date && !start.date) return { problem: "Fill in when it began, too.", at: "from" };
+  const stay = { start: start.date, end: end.date };
+  return datesInOrder(stay) ? stay : { problem: "It cannot end before it began.", at: "until" };
+}
+
+/** Neither a date nor a problem when all fields are empty. */
+function readFields({ day, month, year }: DateFields): { date: PartialDate | null; problem: string | null } {
+  const wrong = (problem: string) => ({ date: null, problem });
+  if (!day && !month && !year) return { date: null, problem: null };
+  if (day && !month) return wrong("Choose the month as well, or leave out the day.");
+  if (!year) return wrong("Add the year.");
+  if (!/^\d{4}$/.test(year)) return wrong("Write the year with four digits.");
+  if (Number(year) < FIRST_YEAR || Number(year) > LAST_YEAR)
+    return wrong(`The year has to be between ${FIRST_YEAR} and ${LAST_YEAR}.`);
+  const date = [year, month, day ? day.padStart(2, "0") : ""].filter(Boolean).join("-");
+  return isPartialDate(date)
+    ? { date, problem: null }
+    : wrong(`${formatDate(`${year}-${month}`)} has no day ${Number(day)}.`);
+}
+
 export function formatDate(date: PartialDate): string {
   return FORMATS[date.length]?.format(toUtc(date)) ?? date;
 }

@@ -43,13 +43,20 @@ export function indexedDbEngine(databaseName = "memory-globe"): StorageEngine {
     async transact(mode, work) {
       const db = await connect();
       const tx = db.transaction(names, mode);
+      let refusal: unknown;
+      const send = (request?: Promise<unknown>) =>
+        void request?.catch((error: unknown) => {
+          refusal ??= error;
+        });
       try {
         const result = await work({
           get: (name, key) => tx.objectStore(name).get(key),
           getAll: (name) => tx.objectStore(name).getAll(),
-          put: async (name, record) => void (await tx.objectStore(name).put?.(record)),
-          delete: async (name, key) => void (await tx.objectStore(name).delete?.(key)),
+          put: (name, record) => send(tx.objectStore(name).put?.(record)),
+          delete: (name, key) => send(tx.objectStore(name).delete?.(key)),
         });
+        // Otherwise the browser would wait for the page before it completes this, and the page may be about to go.
+        tx.commit();
         await tx.done;
         return result;
       } catch (error) {
@@ -60,7 +67,7 @@ export function indexedDbEngine(databaseName = "memory-globe"): StorageEngine {
         } catch {
           // Already aborted by the failure itself.
         }
-        throw error;
+        throw refusal ?? error;
       }
     },
     async close() {

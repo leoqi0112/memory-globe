@@ -5,7 +5,7 @@ An atlas of where you have been and where you want to go. It keeps everything in
 It begins with twelve cities and some sample travels on a globe, and flies to the city you choose. A paper plane draws the
 route of each trip: a whole line for one you have made, a dashed one for one you are planning. Each of the twelve cities
 comes with a few places to see, stay and eat, and with books, films and series that belong to it. The search finds more
-than 9,000 other places to add. The journal is still to come.
+than 9,000 other places to add.
 
 ## Run it
 
@@ -22,13 +22,25 @@ the app refuses to start rather than move to another port.
 For everyday use, `npm run build` followed by `npm run start` is faster. Stop the app before you build it or run the
 browser tests, and start it again afterwards: both replace the files it is serving.
 
+## Keep your journal
+
+Open a city and press Visited or Wishlist. A visit can have dates, as exact as you remember them, a rating and a note. All
+of it is saved as you type. What you delete can be brought back until you close the page.
+
+At the end of the list you can export your atlas as a file and import such a file again: to keep a copy, or to carry your
+atlas to another browser. You can also remove the sample travels there. Those that you have changed are yours, and stay.
+
+Do export a copy now and then, because browsers can clear what they have stored.
+[Safari does](https://webkit.org/tracking-prevention/) once you have used it for seven days without opening the site, unless
+you have added the site to your Home Screen or Dock.
+
 ## See it on the web
 
 Every push to `main` is checked, built and published at https://leoqi0112.github.io/memory-globe/ by
 `.github/workflows/pages.yml`. Anyone can open the site, but what they record stays in their own browser. That also means
 your phone and your computer each have their own atlas, and so do the app on your computer and the published site, even in
-the same browser. Browsers store data per address, so other sites published from the same GitHub account can read what is
-stored here.
+the same browser. An exported file carries one to the other. Browsers store data per address, so other sites published from
+the same GitHub account can read what is stored here.
 
 GitHub Pages only serves files. Anything that needs a server, as live AI requests will, works only in the app on your own
 computer.
@@ -51,7 +63,7 @@ BASE_URL=https://leoqi0112.github.io/memory-globe/ npm run test:browser   # test
 | `src/domain`         | What a city, visit, trip and wish are, and the rules they follow. No storage, no screens. |
 | `src/data`           | The curated cities, what the app says about them, the sample travels, and all the places. |
 | `src/culture`        | `CultureSource`, the one interface that books, films and series come through.             |
-| `src/storage`        | `AtlasRepository`, the one interface the app saves through, and its two engines.          |
+| `src/storage`        | `AtlasRepository`, the one interface the app saves through, its engines, and backups.     |
 | `src/features/atlas` | The screens and the state behind them.                                                    |
 | `src/features/globe` | The Earth, its sea and the routes: how they look, and where camera and planes go.         |
 | `app`                | The page, its fonts, its colours and its layout.                                          |

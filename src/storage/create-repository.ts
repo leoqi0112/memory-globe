@@ -1,18 +1,9 @@
-import type { ZodType } from "zod";
-import { type Atlas, Wish } from "@/domain/atlas";
-import { AddedCity } from "@/domain/city";
-import { Trip } from "@/domain/trip";
-import { Visit } from "@/domain/visit";
-import type { AtlasRepository } from "./repository";
+import type { Atlas } from "@/domain/atlas";
+import { KINDS, type Kind, perKind, RECORDS } from "@/domain/changes";
+import type { AtlasRepository, LoadedAtlas } from "./repository";
 
 /** Each collection and the field that identifies a record in it. */
-export const COLLECTIONS = {
-  cities: "id",
-  visits: "id",
-  trips: "id",
-  wishes: "cityId",
-  settings: "key",
-} as const;
+export const COLLECTIONS = { ...perKind((kind): string => RECORDS[kind].key), settings: "key" };
 export type Collection = keyof typeof COLLECTIONS;
 
 export function keyOf(name: Collection, record: unknown): string {
@@ -32,88 +23,58 @@ export interface StorageEngine {
 export interface Transaction {
   get(collection: Collection, key: string): Promise<unknown>;
   getAll(collection: Collection): Promise<unknown[]>;
-  put(collection: Collection, record: unknown): Promise<void>;
-  delete(collection: Collection, key: string): Promise<void>;
+  /** There is nothing to wait for with these two. If one of them fails, so does the whole transaction. */
+  put(collection: Collection, record: unknown): void;
+  delete(collection: Collection, key: string): void;
 }
 
-const SCHEMAS: { [Name in keyof Atlas]: ZodType<Atlas[Name][number]> } = {
-  cities: AddedCity,
-  visits: Visit,
-  trips: Trip,
-  wishes: Wish,
-};
-const SAMPLED = ["trips", "visits", "wishes"] as const;
 const SAMPLES_SEEDED = "samples-seeded";
 
 export function createRepository(engine: StorageEngine): AtlasRepository {
-  async function save<Name extends keyof Atlas>(name: Name, record: Atlas[Name][number]): Promise<void> {
-    const valid = SCHEMAS[name].parse(record);
-    const kept = isSample(valid) ? { ...valid, origin: "user" } : valid;
-    await engine.transact("readwrite", (tx) => tx.put(name, kept));
-  }
-
-  function remove(name: keyof Atlas, key: string): Promise<void> {
-    return engine.transact("readwrite", (tx) => tx.delete(name, key));
-  }
-
   return {
     load: () =>
       engine.transact("readonly", async (tx) => {
-        const cities = await readAll(tx, "cities");
-        const visits = await readAll(tx, "visits");
-        const trips = await readAll(tx, "trips");
-        const wishes = await readAll(tx, "wishes");
-        return {
-          atlas: { cities: cities.records, visits: visits.records, trips: trips.records, wishes: wishes.records },
-          unreadable: cities.unreadable + visits.unreadable + trips.unreadable + wishes.unreadable,
-        };
+        const stored = perKind((): unknown[] => []);
+        for (const kind of KINDS) stored[kind] = await tx.getAll(kind);
+        return readRecords(stored);
       }),
 
-    saveCity: (city) => save("cities", city),
-    deleteCity: (id) =>
+    change: (changes) =>
       engine.transact("readwrite", async (tx) => {
-        for (const name of ["visits", "wishes", "trips"] as const) {
-          // Even a record that can no longer be read may come back one day, and then it needs its city.
-          const isUsed = (await tx.getAll(name)).some((record) => JSON.stringify(record).includes(`"cityId":"${id}"`));
-          if (isUsed) throw new Error(`The city ${id} is still used in "${name}"`);
+        for (const { kind, key, record } of changes) {
+          if (record) tx.put(kind, record);
+          else if (kind !== "cities") tx.delete(kind, key);
         }
-        await tx.delete("cities", id);
+        // Last, because the same changes may take out what referred to them.
+        for (const { kind, key, record } of changes)
+          if (kind === "cities" && !record && !(await isUsed(tx, key))) tx.delete(kind, key);
       }),
-    saveVisit: (visit) => save("visits", visit),
-    deleteVisit: (id) => remove("visits", id),
-    saveTrip: (trip) => save("trips", trip),
-    deleteTrip: (id) => remove("trips", id),
-    saveWish: (wish) => save("wishes", wish),
-    deleteWish: (cityId) => remove("wishes", cityId),
 
     seedSamples: (samples) =>
       engine.transact("readwrite", async (tx) => {
         if (await tx.get("settings", SAMPLES_SEEDED)) return;
-        await tx.put("settings", { key: SAMPLES_SEEDED });
-        for (const name of SAMPLED) {
-          for (const sample of samples[name]) await tx.put(name, sample);
-        }
-      }),
-
-    clearSamples: () =>
-      engine.transact("readwrite", async (tx) => {
-        for (const name of SAMPLED) {
-          for (const record of await tx.getAll(name)) {
-            if (isSample(record)) await tx.delete(name, keyOf(name, record));
-          }
-        }
+        tx.put("settings", { key: SAMPLES_SEEDED });
+        for (const kind of KINDS) for (const sample of samples[kind]) tx.put(kind, sample);
       }),
 
     close: () => engine.close(),
   };
 }
 
-async function readAll<Name extends keyof Atlas>(tx: Transaction, name: Name) {
-  const parsed = (await tx.getAll(name)).map((record) => SCHEMAS[name].safeParse(record));
-  const records = parsed.filter((result) => result.success).map((result) => result.data);
-  return { records: records as Atlas[Name], unreadable: parsed.length - records.length };
+/** Tells the records that follow the rules from those that do not. */
+export function readRecords(records: Record<Kind, unknown[]>): LoadedAtlas {
+  const checked = perKind((kind) =>
+    records[kind].map((record) => ({ record, valid: RECORDS[kind].rules.safeParse(record).data })),
+  );
+  return {
+    atlas: perKind((kind) => checked[kind].flatMap(({ valid }) => valid ?? [])) as Atlas,
+    unreadable: perKind((kind) => checked[kind].filter(({ valid }) => !valid).map(({ record }) => record)),
+  };
 }
 
-function isSample(record: unknown): boolean {
-  return (record as { origin?: unknown }).origin === "sample";
+/** Even a record that can no longer be read may come back one day, and then it needs its city. */
+async function isUsed(tx: Transaction, city: string): Promise<boolean> {
+  for (const kind of ["visits", "wishes", "trips"] as const)
+    if ((await tx.getAll(kind)).some((record) => JSON.stringify(record).includes(`"cityId":"${city}"`))) return true;
+  return false;
 }

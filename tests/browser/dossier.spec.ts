@@ -1,4 +1,4 @@
-import { choose, expect, openByName, test } from "./fixtures";
+import { choose, expect, openByName, rowsOf, test } from "./fixtures";
 
 test("shows what to see in a city, where to stay and eat, and what to read and watch", async ({ page }) => {
   await page.goto("./");
@@ -61,14 +61,12 @@ test("lets the sheet of a phone cover the globe, by its handle or by scrolling",
   const panel = page.getByRole("region", { name: "Selected city" });
   const handle = page.getByRole("button", { name: "Full height" });
   const top = async () => Math.round((await panel.boundingBox())?.y ?? 0);
-  /** The globe follows the rows of the page, so they have to stay as they are. */
-  const rows = () => page.locator("main").evaluate((main) => getComputedStyle(main).gridTemplateRows);
-  const [low, before] = [await top(), await rows()];
+  const [low, before] = [await top(), await rowsOf(page)];
 
   await handle.tap();
   await expect(handle).toHaveAttribute("aria-pressed", "true");
   await expect.poll(top).toBe(96);
-  expect(await rows()).toBe(before);
+  expect(await rowsOf(page)).toEqual(before);
   await handle.tap();
   await expect.poll(top).toBe(low);
 
@@ -77,7 +75,7 @@ test("lets the sheet of a phone cover the globe, by its handle or by scrolling",
   // The next city starts small again.
   await choose(page, "Paris");
   await expect.poll(top).toBe(low);
-  expect(await rows()).toBe(before);
+  expect(await rowsOf(page)).toEqual(before);
 });
 
 test("puts the sections side by side where there is room", async ({ page, isMobile }) => {

@@ -19,12 +19,17 @@ export async function openStorage(samples: Atlas): Promise<OpenedAtlas> {
   try {
     return { ...(await start(indexedDbEngine(), samples)), persistent: true };
   } catch (error) {
-    if (error instanceof DOMException && error.name === "VersionError") {
+    if (isFromNewerVersion(error)) {
       throw new NewerAtlasError("This atlas was saved by a newer version of Memory Globe", { cause: error });
     }
     console.warn("Browser storage could not be opened, so this atlas will not be saved.", error);
     return { ...(await start(memoryEngine(), samples)), persistent: false };
   }
+}
+
+/** Whether the storage refuses because a newer version of the app has taken it over. */
+export function isFromNewerVersion(error: unknown): boolean {
+  return error instanceof DOMException && error.name === "VersionError";
 }
 
 async function start(engine: StorageEngine, samples: Atlas) {

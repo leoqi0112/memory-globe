@@ -88,4 +88,43 @@ export async function withDatabase(page: Page, records: Record<string, unknown[]
   }, records);
 }
 
+/** Everything the app has stored in one of its collections. */
+export async function stored(page: Page, name: "cities" | "visits" | "trips" | "wishes") {
+  return page.evaluate(
+    (collection) =>
+      new Promise<Record<string, unknown>[]>((resolve, reject) => {
+        const opening = indexedDB.open("memory-globe");
+        opening.onerror = () => reject(opening.error);
+        opening.onsuccess = () => {
+          const reading = opening.result.transaction(collection).objectStore(collection).getAll();
+          reading.onsuccess = () => resolve(reading.result);
+          opening.result.close();
+        };
+      }),
+    name,
+  );
+}
+
+/** Makes the browser refuse to store anything, as it does when the disk is full. The result ends that. */
+export async function refuseToSave(page: Page) {
+  await page.evaluate(() => {
+    const { put } = IDBObjectStore.prototype;
+    Object.assign(window, { allowSaving: () => Object.assign(IDBObjectStore.prototype, { put }) });
+    IDBObjectStore.prototype.put = () => {
+      throw new DOMException("The disk is full", "QuotaExceededError");
+    };
+  });
+  return () => page.evaluate(() => (window as unknown as { allowSaving: () => void }).allowSaving());
+}
+
+/** How the page is divided up, in whole pixels. The globe is as tall as its row, so these have to stay as they are. */
+export const rowsOf = (page: Page) =>
+  page.locator("main").evaluate((main) =>
+    getComputedStyle(main)
+      .gridTemplateRows.split(" ")
+      .map((row) => Math.round(parseFloat(row))),
+  );
+
+export const card = (page: Page) => page.getByRole("region", { name: "Selected city" });
+
 export { expect };

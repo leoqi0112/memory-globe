@@ -519,6 +519,10 @@ test("is still seen whole when the window shrinks after someone has turned it", 
 test("can be turned from the keyboard, after the list", async ({ page }) => {
   await openAtlas(page);
   await rowOf(page, "Tokyo").focus();
+  for (const name of ["Export", "Import", "Remove the samples"]) {
+    await page.keyboard.press("Tab");
+    await expect(page.getByRole("button", { name })).toBeFocused();
+  }
   await page.keyboard.press("Tab");
   const globe = page.getByRole("region", { name: /^Globe/ });
   await expect(globe).toBeFocused();

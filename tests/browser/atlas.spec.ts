@@ -388,6 +388,8 @@ test("never scrolls sideways, down to the narrowest phones", async ({ page }) =>
     expect(new Set(heights).size, `rows of filters at ${width}px`).toBe(1);
     await page.getByRole("button", { name: /^New York/ }).click();
     expect(await tooWide(), `a city at ${width}px`).toEqual([]);
+    await page.getByRole("button", { name: "Edit" }).first().click();
+    expect(await tooWide(), `the fields of a visit at ${width}px`).toEqual([]);
     await searchFor(page, "united");
     await expect(results(page).getByRole("listitem")).toHaveCount(10);
     expect(await tooWide(), `the search at ${width}px`).toEqual([]);
