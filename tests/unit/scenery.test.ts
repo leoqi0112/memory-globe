@@ -59,10 +59,14 @@ describe("what stands on the globe", () => {
 
   it("leaves some room between any two mountains", () => {
     const peaks = standsOf("peak");
-    // The list rounds each place to about ten kilometres.
-    for (const [i, { place, spacing }] of peaks.entries())
-      for (const other of peaks.slice(0, i))
-        expect(6371 * Math.acos(Math.min(1, dot(place, other.place)))).toBeGreaterThan(0.72 * spacing - 16);
+    // The list rounds each place to about ten kilometres. All pairs share one check, because there are so many of them.
+    const tooClose = peaks.flatMap(({ place, spacing }, i) =>
+      peaks
+        .slice(0, i)
+        .filter((other) => 6371 * Math.acos(Math.min(1, dot(place, other.place))) <= 0.72 * spacing - 16)
+        .map((other) => [placeOf(place), placeOf(other.place)]),
+    );
+    expect(tooClose).toEqual([]);
   });
 });
 
