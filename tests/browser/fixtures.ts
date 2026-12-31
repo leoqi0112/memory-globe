@@ -130,6 +130,14 @@ export const rowsOf = (page: Page) =>
       .map((row) => Math.round(parseFloat(row))),
   );
 
+/**
+ * From now on, time only goes by in the app when a test says so. Otherwise a slow computer may miss what only lasts for
+ * some seconds. The clock has to be installed before the app is opened.
+ */
+export async function stopClock(page: Page) {
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 60_000));
+}
+
 export const card = (page: Page) => page.getByRole("region", { name: "Selected city" });
 export const plate = (page: Page) => page.getByRole("region", { name: "Selected trip" });
 

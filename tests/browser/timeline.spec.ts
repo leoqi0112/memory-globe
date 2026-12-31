@@ -1,6 +1,6 @@
 import { AxeBuilder } from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
-import { card, expect, openByName, openView, plate, rowOf, test } from "./fixtures";
+import { card, expect, openByName, openView, plate, rowOf, stopClock, test } from "./fixtures";
 import { look } from "./look";
 import { dots, expectRest, LINE, openAtlas, skipWithoutGraphics } from "./on-globe";
 
@@ -76,6 +76,7 @@ test("puts every name where there is room for it, wherever it was before", async
 test("replays the years one after another, and can be paused", async ({ page }) => {
   await page.clock.install();
   await openTimeline(page);
+  await stopClock(page);
   /** For whoever prefers less movement, each year stays for two and a half seconds. */
   const later = () => page.clock.fastForward(2600);
   await button(page, "Replay all years").click();
@@ -104,6 +105,7 @@ test("replays the years one after another, and can be paused", async ({ page }) 
 test("waits while someone looks at a city, and then goes on from the same year", async ({ page }) => {
   await page.clock.install();
   await openTimeline(page);
+  await stopClock(page);
   await button(page, "Replay all years").click();
   await expect(numeral(page)).toHaveText("2018");
   await openByName(page, "Paris");

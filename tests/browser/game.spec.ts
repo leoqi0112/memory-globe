@@ -1,6 +1,6 @@
 import { AxeBuilder } from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
-import { card, choose, expect, openView, rowOf, test, withDatabase } from "./fixtures";
+import { card, choose, expect, openView, rowOf, stopClock, test, withDatabase } from "./fixtures";
 import { dots, middleOfFreeSpace, openAtlas } from "./on-globe";
 
 const score = (page: Page) => page.locator("header").first();
@@ -48,11 +48,13 @@ test("says what a visit brings, before and after", async ({ page, isMobile }) =>
   await page.clock.install();
   await openAtlas(page);
   await choose(page, "Mumbai");
+  await stopClock(page);
   await expect(visited(page)).toHaveAccessibleName("Visited +150 XP");
   await expect(news(page)).toBeEmpty();
   await visited(page).click();
   await expect(points(page)).toHaveText("2,450 XP");
   await expect(visited(page)).toHaveAccessibleName("Visited");
+  await page.clock.fastForward(1000);
   await expect(news(page)).toContainText(/\+150 XP\s*Mumbai.*New country: India/);
 
   // It lies in front of the globe, but does not keep anyone from using it, and on a phone it leaves most of it free.
