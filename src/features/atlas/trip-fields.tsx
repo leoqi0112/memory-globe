@@ -13,11 +13,12 @@ import {
   type Trip,
 } from "@/domain/trip";
 import { useAtlas } from "./atlas-store";
-import { FIELD, FieldsEnd, NoteField } from "./note-field";
+import { Button } from "./button";
+import { Icon, type IconName } from "./icon";
+import { FIELD, FieldsEnd, LABEL, NoteField } from "./note-field";
 import { RouteMark } from "./route-mark";
 import { StayFields, type StayInput } from "./stay-fields";
 import { StopNumber } from "./stop-number";
-import { TextButton } from "./text-button";
 
 type Props = { trip: Trip; stay: StayInput; nameOf: NameOf; onFind: () => void; onDelete: () => void };
 
@@ -31,10 +32,10 @@ export function TripFields({ trip, stay, nameOf, onFind, onDelete }: Props) {
   const isToCome = isMade && trip.start !== null && trip.start > today();
 
   return (
-    <div className="mt-2 grid grid-cols-1 gap-y-5">
+    <div className="grid grid-cols-1 gap-y-5">
       <Stops trip={trip} nameOf={nameOf} onFind={onFind} />
       <label className="flex flex-col">
-        <span className="text-[0.8125rem] text-muted">Name</span>
+        <span className={LABEL}>Name</span>
         <input
           type="text"
           value={name}
@@ -45,7 +46,7 @@ export function TripFields({ trip, stay, nameOf, onFind, onDelete }: Props) {
             setName(target.value);
             saveTrip(named(trip, target.value, nameOf));
           }}
-          className={`${FIELD} h-11 w-full font-serif text-lg! lg:h-10 lg:text-xl!`}
+          className={`${FIELD} mt-1.5 h-11 w-full px-3 font-extrabold`}
         />
       </label>
       <div>
@@ -63,27 +64,37 @@ export function TripFields({ trip, stay, nameOf, onFind, onDelete }: Props) {
         onChange={(notes) => saveTrip({ ...trip, notes })}
       />
       <FieldsEnd note={trip.notes} longest={LONGEST_NOTES}>
-        <TextButton onClick={onDelete}>Delete trip</TextButton>
+        <Button icon="bin" onClick={onDelete}>
+          Delete trip
+        </Button>
       </FieldsEnd>
     </div>
   );
 }
 
-const STATUSES: { status: Trip["status"]; label: string }[] = [
-  { status: "planned", label: "Planned" },
-  { status: "completed", label: "Completed" },
+const STATUSES: { status: Trip["status"]; label: string; colours: string }[] = [
+  {
+    status: "planned",
+    label: "Planned",
+    colours: "has-checked:[--edge:var(--color-planned-edge)] has-checked:[--face:var(--color-planned)]",
+  },
+  {
+    status: "completed",
+    label: "Completed",
+    colours: "has-checked:[--edge:var(--color-visited-edge)] has-checked:[--face:var(--color-visited)]",
+  },
 ];
 
 function Status({ trip }: { trip: Trip }) {
   const saveTrip = useAtlas((state) => state.saveTrip);
   const group = useId();
   return (
-    <fieldset className="flex min-w-0 flex-wrap border-line border-b">
+    <fieldset className="flex min-w-0 flex-wrap gap-2.5">
       <legend className="sr-only">Status</legend>
-      {STATUSES.map(({ status, label }) => (
+      {STATUSES.map(({ status, label, colours }) => (
         <label
           key={status}
-          className="relative flex h-11 flex-auto cursor-pointer items-center gap-2.5 px-3 text-[0.8125rem] text-muted transition-colors hover:text-paper has-checked:text-paper has-checked:shadow-[inset_0_-2px_0_var(--color-paper)] has-focus-visible:outline-2 has-focus-visible:outline-paper has-focus-visible:-outline-offset-2 forced-colors:has-checked:outline-2 forced-colors:has-checked:-outline-offset-2"
+          className={`key relative flex h-12 flex-auto items-center justify-center gap-2 px-3 font-extrabold text-sm has-checked:text-ink has-focus-visible:outline-3 has-focus-visible:outline-paper has-focus-visible:outline-offset-2 forced-colors:has-checked:border-[Highlight] ${colours}`}
         >
           <input
             type="radio"
@@ -92,7 +103,8 @@ function Status({ trip }: { trip: Trip }) {
             onChange={() => saveTrip({ ...trip, status })}
             className="sr-only"
           />
-          <RouteMark isPlanned={status === "planned"} />
+          {/* On a key of its own colour, the line would not be seen. */}
+          {trip.status === status ? <Icon name="check" /> : <RouteMark isPlanned={status === "planned"} />}
           {label}
         </label>
       ))}
@@ -138,7 +150,7 @@ function Stops({ trip, nameOf, onFind }: { trip: Trip; nameOf: NameOf; onFind: (
       {/* At the top, where it can be seen on a phone while someone chooses one city after another on the globe. */}
       <p
         role="status"
-        className="wrap-anywhere border-line border-t py-3 text-pretty text-[0.8125rem] text-muted leading-6"
+        className="wrap-anywhere rounded-2xl bg-ink px-3.5 py-2.5 text-pretty text-muted text-sm leading-relaxed"
       >
         {stops.length < MOST_STOPS ? (
           <>
@@ -148,7 +160,7 @@ function Stops({ trip, nameOf, onFind }: { trip: Trip; nameOf: NameOf; onFind: (
               type="button"
               data-part="find"
               onClick={onFind}
-              className="cursor-pointer text-paper underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-paper"
+              className="cursor-pointer rounded-sm font-extrabold text-paper underline decoration-2 decoration-faint underline-offset-4 hover:decoration-paper"
             >
               find it by name
             </button>
@@ -158,34 +170,31 @@ function Stops({ trip, nameOf, onFind }: { trip: Trip; nameOf: NameOf; onFind: (
           `A trip can have ${MOST_STOPS} stops, and this one is full.`
         )}
       </p>
-      <ol>
+      <ol className="mt-3 grid gap-2 empty:hidden">
         {stops.map((stop, i) => (
-          <li key={stop.id} data-stop={stop.id} className="flex items-center gap-x-3 border-line border-t">
-            <StopNumber number={i + 1} />
-            <span className="wrap-anywhere min-w-0 flex-1 py-2 font-serif text-[1.1875rem] leading-snug">
-              {nameAt(stop)}
-            </span>
-            <span className="-mr-3 flex">
+          <li
+            key={stop.id}
+            data-stop={stop.id}
+            className="flex items-center gap-x-2.5 rounded-2xl bg-raised py-1 pr-1 pl-2.5 shadow-[0_3px_0_#14151a]"
+          >
+            <StopNumber number={i + 1} isPlanned={trip.status === "planned"} />
+            <span className="display wrap-anywhere min-w-0 flex-1 py-1.5 leading-tight">{nameAt(stop)}</span>
+            <span className="flex">
               <IconButton
                 part="up"
                 label={`Move ${nameAt(stop)} up`}
-                shape="m3 10 5-5 5 5"
+                icon="up"
                 isOff={i === 0}
                 onClick={() => move(stop, -1)}
               />
               <IconButton
                 part="down"
                 label={`Move ${nameAt(stop)} down`}
-                shape="m3 6 5 5 5-5"
+                icon="down"
                 isOff={i === stops.length - 1}
                 onClick={() => move(stop, 1)}
               />
-              <IconButton
-                part="remove"
-                label={`Remove ${nameAt(stop)}`}
-                shape="m3.5 3.5 9 9m0-9-9 9"
-                onClick={() => remove(stop)}
-              />
+              <IconButton part="remove" label={`Remove ${nameAt(stop)}`} icon="close" onClick={() => remove(stop)} />
             </span>
           </li>
         ))}
@@ -197,10 +206,10 @@ function Stops({ trip, nameOf, onFind }: { trip: Trip; nameOf: NameOf; onFind: (
   );
 }
 
-type IconButtonProps = { part: string; label: string; shape: string; isOff?: boolean; onClick: () => void };
+type IconButtonProps = { part: string; label: string; icon: IconName; isOff?: boolean; onClick: () => void };
 
 /** When there is nothing for it to do, it can still be reached, or it would lose the focus on its last step. */
-function IconButton({ part, label, shape, isOff = false, onClick }: IconButtonProps) {
+function IconButton({ part, label, icon, isOff = false, onClick }: IconButtonProps) {
   return (
     <button
       type="button"
@@ -208,11 +217,9 @@ function IconButton({ part, label, shape, isOff = false, onClick }: IconButtonPr
       aria-label={label}
       aria-disabled={isOff}
       onClick={onClick}
-      className="grid size-11 cursor-pointer place-items-center text-muted transition-colors hover:text-paper focus-visible:outline-2 focus-visible:outline-paper focus-visible:-outline-offset-4 aria-disabled:cursor-default aria-disabled:text-line lg:size-9"
+      className="grid size-11 cursor-pointer place-items-center rounded-xl text-muted transition-colors hover:bg-line hover:text-paper focus-visible:-outline-offset-2 aria-disabled:cursor-default aria-disabled:bg-transparent aria-disabled:text-line lg:size-9"
     >
-      <svg viewBox="0 0 16 16" className="size-3.5 fill-none stroke-current" strokeWidth="1.25" aria-hidden="true">
-        <path d={shape} />
-      </svg>
+      <Icon name={icon} />
     </button>
   );
 }

@@ -4,8 +4,8 @@ import { type Atlas, shareOfSamples } from "@/domain/atlas";
 import { type Change, isSample, summarise, undoing, withoutSamples } from "@/domain/changes";
 import { lacking, readBackup } from "@/storage/backup";
 import { useAtlas } from "./atlas-store";
+import { Button } from "./button";
 import { exportAtlas } from "./export-atlas";
-import { TextButton } from "./text-button";
 
 /** The end of the list: where this atlas is kept, and what can be done with it as a whole. */
 export function Colophon() {
@@ -55,20 +55,24 @@ export function Colophon() {
   }
 
   return (
-    <footer className="px-5 pt-5 pb-3 text-[0.8125rem] text-faint leading-5 lg:px-3">
+    <footer className="px-4 pt-5 pb-3 text-[0.8125rem] text-faint leading-snug">
       {storage === "saved" && (
         <p className="text-pretty">
           Saved only in this browser, for {location.host}. Browsers can clear what they save, so export a copy now and
           then.
         </p>
       )}
-      <div ref={buttons} className="mt-1 flex flex-wrap gap-x-6">
-        <TextButton onClick={takeOut}>Export</TextButton>
-        <TextButton onClick={() => picker.current?.click()}>Import</TextButton>
+      <div ref={buttons} className="mt-3 flex flex-wrap gap-2 text-paper">
+        <Button icon="save" onClick={takeOut}>
+          Export
+        </Button>
+        <Button icon="load" onClick={() => picker.current?.click()}>
+          Import
+        </Button>
         {shareOfSamples(atlas) !== "none" && (
-          <TextButton onClick={() => make(withoutSamples(atlas), "The samples are gone.")}>
+          <Button icon="bin" onClick={() => make(withoutSamples(atlas), "The samples are gone.")}>
             Remove the samples
-          </TextButton>
+          </Button>
         )}
       </div>
       <input
@@ -85,16 +89,17 @@ export function Colophon() {
         }}
       />
       {/* Always present, because screen readers announce a change to a region but not the arrival of a new one. */}
-      <p role="status" className="flex flex-wrap items-center gap-x-4 text-muted">
+      <p role="status" className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-muted">
         {news && <span className="wrap-anywhere">{news.text}</span>}
         {news?.undo?.after === atlas && (
-          <TextButton
+          <Button
             ref={undo}
+            icon="undo"
             onClick={() => news.undo && takeBack(news.undo.changes)}
-            className="text-paper underline underline-offset-4"
+            className="text-paper"
           >
             Undo
-          </TextButton>
+          </Button>
         )}
       </p>
     </footer>

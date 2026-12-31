@@ -1,8 +1,8 @@
 import type { City } from "@/domain/city";
 import type { Dossier } from "@/domain/dossier";
 import { cityMapLink, michelinLink } from "@/domain/links";
+import { Button } from "./button";
 import { GuideLink } from "./outside-link";
-import { TextButton } from "./text-button";
 
 type Props = {
   city: City;
@@ -13,16 +13,22 @@ type Props = {
 
 export function CityLinks({ city, michelin, change }: Props) {
   return (
-    <div className="mt-3 flex flex-wrap items-center gap-x-6">
+    <div className="flex flex-wrap gap-2 *:flex-auto">
       {change && (
         // One and the same button for both, so that it keeps the focus after it has done its work. The second click of a
         // double click would undo the first.
-        <TextButton onClick={({ detail }) => detail < 2 && change.make()}>
+        <Button icon={change.isIn ? "bin" : "plus"} onClick={({ detail }) => detail < 2 && change.make()}>
           {change.isIn ? "Remove from atlas" : "Add to atlas"}
-        </TextButton>
+        </Button>
       )}
-      <GuideLink href={cityMapLink(city)}>Google Maps</GuideLink>
-      {michelin && <GuideLink href={michelinLink(michelin.path)}>Michelin {michelin.lists}</GuideLink>}
+      <GuideLink icon="pin" href={cityMapLink(city)}>
+        Google Maps
+      </GuideLink>
+      {michelin && (
+        <GuideLink icon={michelin.lists === "hotels" ? "bed" : "meal"} href={michelinLink(michelin.path)}>
+          Michelin {michelin.lists}
+        </GuideLink>
+      )}
     </div>
   );
 }

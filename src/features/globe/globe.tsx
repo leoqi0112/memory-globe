@@ -5,7 +5,7 @@ import type { City } from "@/domain/city";
 import type { TripId } from "@/domain/ids";
 import type { Trip } from "@/domain/trip";
 import type { Aim, Globe as Handle, Mark } from "./create-globe";
-import { loadEarth } from "./earth-maps";
+import { loadEarth } from "./earth-map";
 import type { Frame } from "./view";
 
 type Props = {
@@ -89,7 +89,7 @@ export function Globe({ marks, trips, cities, shown, aim, onSelect, onSelectTrip
         {NOTES[state] && (
           <p
             role="alert"
-            className="pointer-events-auto max-w-xs text-pretty text-center text-muted text-sm leading-relaxed"
+            className="window pointer-events-auto max-w-xs text-pretty px-4 py-3 text-center text-muted text-sm leading-relaxed"
           >
             {NOTES[state]}
           </p>

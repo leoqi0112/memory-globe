@@ -2,13 +2,16 @@ import Link from "next/link";
 
 export default function NotFound() {
   return (
-    <main className="flex h-dvh flex-col justify-center px-5 lg:px-24">
-      <h1 className="font-serif text-2xl">There is nothing at this address.</h1>
-      <p className="mt-3 text-muted">
-        <Link href="/" className="underline underline-offset-4">
+    <main className="grid h-dvh place-items-center p-4">
+      <div className="window grid justify-items-center gap-5 px-8 py-7 text-center">
+        <h1 className="display text-balance text-2xl leading-tight">There is nothing at this address.</h1>
+        <Link
+          href="/"
+          className="key flex min-h-11 items-center px-5 font-extrabold text-ink [--edge:var(--color-go-edge)] [--face:var(--color-go)]"
+        >
           Open Memory Globe
         </Link>
-      </p>
+      </div>
     </main>
   );
 }

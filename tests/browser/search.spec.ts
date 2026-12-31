@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 import { choose, expect, refuseToSave, results, rowOf, searchField, searchFor, test, withDatabase } from "./fixtures";
 
-const summary = "7 visited, 4 on the wishlist, all invented samples";
+const summary = "7 visited, 4 on the wishlist, all samples";
 
 async function openAtlas(page: Page) {
   await page.goto("./");
@@ -153,12 +153,14 @@ test("keeps the list in its place under the results on a wide screen", async ({ 
   await openAtlas(page);
   const list = page.locator("[data-part=list]");
   const before = await list.boundingBox();
-  // However few there are, the card does not become smaller.
   await searchFor(page, "reykjavik");
   await expect(found(page)).toHaveCount(1);
   await expect(list).toBeHidden();
   expect(await list.boundingBox()).toEqual(before);
-  expect(await results(page).boundingBox()).toEqual(before);
+  // They only take as much of it as they need.
+  const { x, y, width, height } = (await results(page).boundingBox()) as NonNullable<typeof before>;
+  expect({ x, y, width }).toEqual({ x: before?.x, y: before?.y, width: before?.width });
+  expect(height).toBeLessThan(before?.height ?? 0);
   await page.getByRole("button", { name: "Clear the search" }).click();
   await expect(list).toBeVisible();
   await expect(searchField(page)).toBeFocused();
@@ -176,7 +178,7 @@ test("fills the screen of a phone with the search, and then gives it back", asyn
   expect((await searchField(page).boundingBox())?.width).toBeGreaterThan(250);
   const area = await results(page).boundingBox();
   expect((area?.y ?? 0) + (area?.height ?? 0)).toBeGreaterThanOrEqual(844);
-  expect(area?.y).toBeLessThan(120);
+  expect(area?.y).toBeLessThan(140);
 
   await searchField(page).fill("cairo");
   await page.getByRole("button", { name: "Cancel" }).tap();

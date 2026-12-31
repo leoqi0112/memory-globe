@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import type { City } from "@/domain/city";
 import type { Year } from "@/domain/timeline";
+import { Button } from "./button";
 import { RouteMark } from "./route-mark";
-import { moveBetweenRows, ROW } from "./rows";
-import { TextButton } from "./text-button";
+import { moveBetweenRows, ROW, ROWS } from "./rows";
 import type { Replay } from "./use-replay";
 
 type Props = {
@@ -47,18 +47,23 @@ export function YearIndex({ years, undated, replay, onStart, onLeave }: Props) {
   return (
     <>
       {years.length > 0 && (
-        <div className="border-line border-b px-5 lg:px-3">
+        <div className="grid px-3 pb-3">
           {/* One and the same button for all three, so that it keeps the focus. */}
-          <TextButton onClick={onReplay} className="text-paper lg:min-h-11">
+          <Button
+            icon={replay.state === "running" ? "pause" : "play"}
+            isMain
+            onClick={onReplay}
+            className="lg:min-h-11"
+          >
             {replay.state === "running" ? "Pause" : replay.state === "paused" ? "Continue" : "Replay all years"}
-          </TextButton>
+          </Button>
         </div>
       )}
-      <ul ref={list} onKeyDown={(event) => moveBetweenRows(event, onLeave)}>
+      <ul ref={list} onKeyDown={(event) => moveBetweenRows(event, onLeave)} className={ROWS}>
         {years.map((year) => {
           const trips = year.events.flatMap(({ trip }) => trip ?? []);
           return (
-            <li key={year.year} className="border-line border-b">
+            <li key={year.year}>
               <button
                 type="button"
                 tabIndex={year.year === stop ? 0 : -1}
@@ -67,15 +72,15 @@ export function YearIndex({ years, undated, replay, onStart, onLeave }: Props) {
                 onClick={() => onYear(year)}
                 className={`${ROW} grid-cols-[3.75rem_minmax(0,1fr)]`}
               >
-                <span className="font-serif text-[1.625rem] tabular-nums leading-tight">{year.year}</span>
-                <span className="wrap-anywhere grid gap-y-0.5">
+                <span className="display text-2xl tabular-nums leading-tight">{year.year}</span>
+                <span className="wrap-anywhere grid gap-y-1">
                   {trips.map(({ id, name }) => (
-                    <span key={id} className="flex items-baseline gap-x-2.5">
+                    <span key={id} className="flex items-center gap-x-2.5">
                       <RouteMark isPlanned={false} />
-                      <span className="font-serif text-[1.1875rem] leading-snug">{name}</span>
+                      <span className="font-extrabold leading-tight">{name}</span>
                     </span>
                   ))}
-                  <span className="text-pretty text-[0.8125rem] text-muted leading-5">
+                  <span className="text-pretty text-[0.8125rem] text-muted leading-snug">
                     {year.cities.map(({ name }) => name).join(", ")}
                   </span>
                 </span>
@@ -84,7 +89,7 @@ export function YearIndex({ years, undated, replay, onStart, onLeave }: Props) {
           );
         })}
       </ul>
-      <p className="wrap-anywhere px-5 py-3 text-pretty text-[0.8125rem] text-faint leading-5 lg:px-3">
+      <p className="wrap-anywhere px-4 py-2 text-pretty text-[0.8125rem] text-faint leading-snug">
         {years.length === 0 && "The timeline begins with the first visit or completed trip that has a date. "}
         {undated.length > 0 &&
           `${inWords.format(undated.map(({ name }) => name))} ${undated.length === 1 ? "is" : "are"} missing here, because no date is recorded.`}

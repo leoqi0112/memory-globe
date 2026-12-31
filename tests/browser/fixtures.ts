@@ -36,7 +36,7 @@ export const rowOf = (page: Page, name: string) =>
   page.locator("[data-part=list]").getByRole("button", { name: new RegExp(`^${name}`), includeHidden: true });
 
 /** Changes what the list is about. */
-export const openView = (page: Page, name: "Cities" | "Trips" | "Timeline") =>
+export const openView = (page: Page, name: "Cities" | "Trips" | "Timeline" | "Badges") =>
   page.getByRole("navigation", { name: "Views" }).getByRole("button", { name }).click();
 
 /** Chooses a city from the list. On a phone, an open city takes the list's place and has to be closed first. */

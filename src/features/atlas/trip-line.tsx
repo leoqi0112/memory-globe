@@ -14,20 +14,20 @@ type Props = {
 export function TripLine({ trip, position, isDated }: Props) {
   const selectTrip = useAtlas((state) => state.selectTrip);
   const dates = trip.start && formatDateRange(trip.start, trip.end);
+  const when = isDated && (trip.status === "planned" ? `Planned${dates ? ` for ${dates}` : ""}` : dates);
   return (
-    <div className="flex items-baseline gap-2.5">
+    <div className="flex items-center gap-2.5 text-sm leading-snug">
       <RouteMark isPlanned={trip.status === "planned"} />
-      <p className="wrap-anywhere text-balance">
+      <p className="wrap-anywhere text-muted">
+        Stop {position} of {trip.stops.length} on{" "}
         <button
           type="button"
           onClick={() => selectTrip(trip.id)}
-          className="cursor-pointer text-left underline decoration-1 decoration-line underline-offset-4 transition-colors hover:text-paper hover:decoration-paper focus-visible:outline-2 focus-visible:outline-paper focus-visible:outline-offset-2"
+          className="cursor-pointer rounded-sm text-left font-extrabold text-paper underline decoration-2 decoration-faint underline-offset-4 transition-colors hover:decoration-paper"
         >
           {trip.name}
         </button>
-        , stop {position} of {trip.stops.length}
-        {isDated &&
-          (trip.status === "planned" ? (dates ? `, planned for ${dates}` : ", planned") : dates && `, ${dates}`)}
+        {when && <span className="block">{when}</span>}
       </p>
     </div>
   );

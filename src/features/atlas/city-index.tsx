@@ -3,7 +3,7 @@ import type { CityEntry } from "@/domain/atlas";
 import type { City } from "@/domain/city";
 import type { CityId } from "@/domain/ids";
 import { CityRow } from "./city-row";
-import { moveBetweenRows, rowId } from "./rows";
+import { moveBetweenRows, ROWS, rowId } from "./rows";
 
 type Props = {
   entries: CityEntry[];
@@ -26,9 +26,9 @@ export function CityIndex({ entries, selectedId, onSelect, onLeave }: Props) {
   }, [selectedId]);
 
   return (
-    <ul ref={list} onKeyDown={(event) => moveBetweenRows(event, onLeave)}>
+    <ul ref={list} onKeyDown={(event) => moveBetweenRows(event, onLeave)} className={ROWS}>
       {entries.map((entry) => (
-        <li key={entry.city.id} className="border-line border-b">
+        <li key={entry.city.id}>
           <CityRow
             entry={entry}
             id={rowId(entry.city.id)}

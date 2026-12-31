@@ -105,20 +105,6 @@ export function distanceTo(leg: Leg, point: Point, view: Viewpoint): number {
   return shortest;
 }
 
-/** How far the black beside the free space reaches into it, on the left and at the top, where it ends softly. In pixels. */
-const SOFT = { left: 80, top: 40 };
-
-/** The free space without those edges, where names and dots would be hard to see. */
-export function clearPartOf({ left, top, ...rest }: Frame): Frame {
-  return { ...rest, left: left && left + SOFT.left, top: top && top + SOFT.top };
-}
-
-/** How dark it is at a point of the window, from 0 where it is clear to 1 where it is outside the free space. */
-export function shadeAt({ x, y }: Point, { width, height, top, right, bottom, left }: Frame): number {
-  if (x < left || x > width - right || y < top || y > height - bottom) return 1;
-  return Math.max(0, left && 1 - (x - left) / SOFT.left, top && 1 - (y - top) / SOFT.top);
-}
-
 /** Whether a place is on the side of the globe that faces the camera, when `centre` is in the middle of the view. */
 export function facesCamera(place: Place, centre: Place, radius: number, windowHeight: number): boolean {
   const rad = Math.PI / 180;
@@ -130,4 +116,41 @@ export function facesCamera(place: Place, centre: Place, radius: number, windowH
 
 export function sameFrame(a: Frame, b: Frame): boolean {
   return (Object.keys(a) as (keyof Frame)[]).every((side) => a[side] === b[side]);
+}
+
+// ---- The Earth as a toy
+
+/** How far everything that rises leans towards the top of the picture, so that its side can be seen from above. */
+export const LEAN = 0.85;
+/** Where the light comes from: right, up and towards us, as seen in the picture. */
+export const SUN: Vector = [-0.55, 0.55, 0.63];
+
+/** How high the land lies above the sea, in radii of the globe. */
+export const slabOf = (size: number) => 0.0115 * (400 / size) ** 0.5;
+/** How high a tree is. The closer it is seen, the smaller it is on the globe, and the larger in the picture. */
+export const treeOf = (size: number) => 0.0295 * (400 / size) ** 0.55;
+
+/** A direction on the globe that leads to the right, up and towards us in the picture. */
+export function inPicture(camera: Vector, [right, up, near]: Vector): Vector {
+  const { east, north } = compassAt(camera);
+  return camera.map((part, i) => right * (east[i] as number) + up * (north[i] as number) + near * part) as Vector;
+}
+
+/** Nothing is higher above the ground than this, in radii of the globe. */
+const HIGHEST = 0.3;
+
+/** Takes points of a globe with a radius of one to the picture, the closer ones in front. */
+export function matrixOf({ x, y, size, camera, height }: Viewpoint, window: { width: number; height: number }) {
+  const { east, north } = compassAt(camera);
+  const [near, far] = [Math.max(height - HIGHEST, 0.02), 1 + height];
+  const [across, down] = [(2 * x) / window.width - 1, 1 - (2 * y) / window.height];
+  const [wide, tall] = [(2 * size * height) / window.width, (2 * size * height) / window.height];
+  const [slope, start] = [(far + near) / (far - near), (2 * far * near) / (far - near)];
+  const column = (i: 0 | 1 | 2) => {
+    // The nearer a point is to the camera, the shorter its way there.
+    const away = -camera[i];
+    return [across * away + wide * east[i], down * away + tall * north[i], slope * away, away];
+  };
+  const middle = [across * far, down * far, slope * far - start, far];
+  return [...column(0), ...column(1), ...column(2), ...middle];
 }

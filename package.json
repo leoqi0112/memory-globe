@@ -17,8 +17,8 @@
     "test:browser": "playwright test"
   },
   "dependencies": {
-    "@fontsource-variable/hanken-grotesk": "6.0.1",
-    "@fontsource-variable/newsreader": "6.0.1",
+    "@fontsource-variable/nunito": "6.0.2",
+    "@fontsource/paytone-one": "6.0.2",
     "idb": "8.0.4",
     "maplibre-gl": "6.23.1",
     "next": "16.5.3",

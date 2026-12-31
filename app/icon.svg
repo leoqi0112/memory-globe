@@ -1,22 +1,18 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" stroke-linejoin="round">
   <title>Memory Globe</title>
   <defs>
-    <radialGradient id="sea" cx="11.5" cy="10.5" r="16" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#3f86a8" />
-      <stop offset=".55" stop-color="#123f63" />
-      <stop offset="1" stop-color="#071626" />
-    </radialGradient>
-    <radialGradient id="land" cx="11.5" cy="10.5" r="16" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#c2ab7c" />
-      <stop offset=".55" stop-color="#6f7a45" />
-      <stop offset="1" stop-color="#1d2416" />
-    </radialGradient>
-    <clipPath id="globe"><circle cx="16" cy="16" r="11" /></clipPath>
+    <clipPath id="globe"><circle cx="15.5" cy="16" r="11.5" /></clipPath>
+    <path id="land" d="M4 3h8.500l2.500 2-2 2.500-2.500.5-1.500 3L7 12l-4-1zM4 15.500l4.500.5 3 3-1.500 4-2.500 4H3zM18.500 8.500 22 6h8v18l-4-1.500-1.500-5-4.500-.5-2-4z" />
+    <path id="star" d="m23.500 16.200 1.800 3.700 4 .6-2.900 2.800.7 4-3.600-1.900-3.600 1.900.7-4-2.900-2.800 4-.6z" />
   </defs>
   <rect width="32" height="32" rx="7" fill="#0c0c0d" />
+  <circle cx="15.5" cy="16" r="12.500" fill="#1c3650" />
   <g clip-path="url(#globe)">
-    <path fill="url(#sea)" d="M5 5h22v22H5z" />
-    <path fill="url(#land)" d="M4 4h9q2 3-1 5t-2 4-4 2-3 1zM6 18q5-1 7 2t-1 9H6zM17 13q4-2 7 0l5 2v6q-4 1-5 7-4 0-4-6-4-1-4-5t1-4z" />
+    <path fill="#1e97dc" d="M3 3h26v26H3z" />
+    <use href="#land" y="1" fill="#5bd4f2" stroke="#5bd4f2" stroke-width="4" />
+    <use href="#land" y="1.500" fill="#c48a52" stroke="#c48a52" stroke-width="1.500" />
+    <use href="#land" fill="#7ccb4e" stroke="#7ccb4e" stroke-width="1.500" />
   </g>
-  <circle cx="22" cy="10" r="3.25" fill="#5b9df9" stroke="#0c0c0d" stroke-width="1.5" />
+  <use href="#star" fill="#0c0c0d" stroke="#0c0c0d" stroke-width="4.500" />
+  <use href="#star" fill="#ffc53d" stroke="#ffc53d" stroke-width="1.500" />
 </svg>

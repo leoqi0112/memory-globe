@@ -1,21 +1,29 @@
 import type { ComponentProps } from "react";
 import { StatusMark } from "./status-mark";
 
-type Props = Omit<ComponentProps<"button">, "type" | "className" | "aria-pressed"> & {
-  mark: ComponentProps<typeof StatusMark>;
-  isPressed: boolean;
+type Mark = "visited" | "wished" | "planned";
+
+const COLOURS: Record<Mark, string> = {
+  visited: "aria-pressed:[--edge:var(--color-visited-edge)] aria-pressed:[--face:var(--color-visited)]",
+  wished: "aria-pressed:[--edge:var(--color-wished-edge)] aria-pressed:[--face:var(--color-wished)]",
+  planned: "aria-pressed:[--edge:var(--color-planned-edge)] aria-pressed:[--face:var(--color-planned)]",
 };
 
-/** One of a row of switches, each with the mark that it stands for in the list and on the globe. */
-export function MarkButton({ mark, isPressed, children, ...button }: Props) {
+type Props = Omit<ComponentProps<"button">, "type" | "aria-pressed"> & { mark: Mark; isPressed: boolean };
+
+/** One of a row of switches, each with the token that it stands for in the list and on the globe. */
+export function MarkButton({ mark, isPressed, className = "", children, ...button }: Props) {
   return (
     <button
       {...button}
       type="button"
       aria-pressed={isPressed}
-      className="flex h-11 flex-auto cursor-pointer items-center justify-center @max-[22rem]:gap-1.5 gap-2.5 px-3 text-[0.8125rem] text-muted transition-colors hover:text-paper focus-visible:outline-2 focus-visible:outline-paper focus-visible:-outline-offset-2 aria-pressed:text-paper aria-pressed:shadow-[inset_0_-2px_0_var(--color-paper)] lg:justify-start forced-colors:aria-pressed:outline-2 forced-colors:aria-pressed:-outline-offset-2"
+      className={`key flex min-w-0 flex-auto items-center justify-center font-extrabold text-sm leading-tight aria-pressed:text-ink forced-colors:aria-pressed:border-[Highlight] ${COLOURS[mark]} ${className}`}
     >
-      <StatusMark {...mark} />
+      <StatusMark
+        {...{ visited: mark === "visited", wished: mark === "wished", planned: mark === "planned" }}
+        className="size-5"
+      />
       {children}
     </button>
   );

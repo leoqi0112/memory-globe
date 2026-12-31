@@ -12,7 +12,7 @@ const PIECES = 64;
  * again, so that they are never shorter than this many pixels, and never twice as long.
  */
 const DASH = 0.14;
-const SHORTEST_DASH = 15;
+const SHORTEST_DASH = 20;
 
 const VERTEX = `#version 300 es
 uniform mat4 matrix;
@@ -25,6 +25,7 @@ uniform float angle;
 uniform float rise;
 uniform float bow;
 uniform bool flying;
+uniform bool shadow;
 uniform float reach;
 uniform float drawn;
 out float along;
@@ -33,7 +34,8 @@ out float beyond;
 
 vec3 arc(float t) {
   float hump = 4.0 * t * (1.0 - t);
-  return normalize(cos(angle * t) * start + sin(angle * t) * ahead + bow * hump * left) * (1.0 + rise * hump);
+  vec3 ground = normalize(cos(angle * t) * start + sin(angle * t) * ahead + bow * hump * left);
+  return shadow ? ground : ground * (1.0 + rise * hump);
 }
 
 /** In dots from the middle of the window. */
@@ -53,7 +55,9 @@ void main() {
   off = flying ? vec2(side, -front) * 0.5 + 0.5 : vec2(side * reach, 0);
   // Above zero when it is further away than the edge of the globe.
   beyond = dot(place, place) - dot(camera, place);
-  gl_Position = vec4((seen(place) + (right * side + way * front) * reach) / window * 2.0, 0, 1);
+  // The light comes from the upper left.
+  vec2 aside = shadow ? vec2(0.4, -0.5) * reach : vec2(0);
+  gl_Position = vec4((seen(place) + aside + (right * side + way * front) * reach) / window * 2.0, 0, 1);
 }`;
 
 const FRAGMENT = `#version 300 es
@@ -61,8 +65,9 @@ precision highp float;
 uniform vec2 middle;
 uniform float radius;
 uniform bool flying;
+uniform bool shadow;
 uniform sampler2D picture;
-uniform vec3 ink;
+uniform vec3 edge;
 uniform vec3 line;
 uniform float width;
 uniform float border;
@@ -84,6 +89,7 @@ void main() {
   float visible = beyond > 0.0 ? 1.0 - within(radius, distance(gl_FragCoord.xy, middle)) : 1.0;
   if (flying) {
     colour = texture(picture, off) * visible;
+    if (shadow) colour = vec4(0, 0, 0, colour.a * 0.32);
     return;
   }
 
@@ -98,26 +104,26 @@ void main() {
     past = max(0.0, max(room - whole, room * opening - half_way));
   }
   float far = length(vec2(off.x, past));
-  float inked = within(width * 0.5 + border, far) * step(along, drawn);
-  colour = vec4(mix(ink, line, within(width * 0.5, far)), 1) * inked * visible;
+  float painted = within(width * 0.5 + border, far) * step(along, drawn);
+  colour = vec4(mix(edge, line, within(width * 0.5, far)), 1) * painted * visible;
 }`;
 
-/** The routes: arcs with an outline in ink, whole for trips that were made and dashed for those to come. */
+/** The routes: arcs with a white edge, whole for trips that were made and dashed for those to come. */
 export function routeLayer(
   viewpoint: () => Viewpoint,
   planesAt: (now: number) => Plane[],
   colour: (name: string) => string,
 ): CustomLayerInterface {
   const read = (name: string) => readColour(colour(name));
-  const [ink, planned, travelled] = [read("ink"), read("wished"), read("visited")];
+  const [edge, planned, travelled] = [read("paper"), read("planned"), read("visited")];
   let picture: WebGLTexture | null = null;
 
   return shaderLayer("routes", VERTEX, FRAGMENT, ({ gl, density, matrix, set }) => {
     const now = performance.now();
     const { x, y, radius, size, camera, height } = viewpoint();
     const clamp = (value: number, least: number, most: number) => Math.min(Math.max(value, least), most);
-    const width = clamp(1.3 + size * 0.0008, 1.6, 2.4);
-    const border = 1;
+    const width = clamp(2 + size * 0.0014, 2.4, 3.8);
+    const border = clamp(size * 0.0028, 1, 1.75);
     picture ??= pictureOfPlane(gl, colour);
     gl.bindTexture(gl.TEXTURE_2D, picture);
 
@@ -130,18 +136,20 @@ export function routeLayer(
     );
     set("middle", [x * density, gl.drawingBufferHeight - y * density]);
     set("radius", (radius + 3) * density);
-    set("ink", ink);
+    set("edge", edge);
     set("width", width * density);
     set("border", border * density);
-    set("gap", (width / 2 + border + 1.75) * density);
+    set("gap", (width / 2 + border + 2) * density);
 
     const halvings = Math.max(0, Math.log2((size * DASH) / SHORTEST_DASH));
     // Just before the dashes are halved, a gap opens in the middle of each, so that nothing jumps.
     set("opening", clamp((halvings % 1) * 10 - 9, 0, 1));
 
     const planes = planesAt(now);
-    for (const flying of [false, true]) {
+    for (const part of ["line", "shadow", "plane"]) {
+      const flying = part !== "line";
       set("flying", flying);
+      set("shadow", part === "shadow");
       for (const plane of planes) {
         const sight = sightOf(plane, now);
         set("line", plane.route.isPlanned ? planned : travelled);
@@ -154,9 +162,9 @@ export function routeLayer(
           set("rise", leg.rise * Math.min(1, height));
           set("bow", leg.bow);
           if (flying && sight) {
-            const room = (Math.min(sight.along, 1 - sight.along) * leg.angle * size) / 36;
+            const room = (Math.min(sight.along, 1 - sight.along) * leg.angle * size) / 40;
             set("drawn", sight.along);
-            set("reach", clamp(size * 0.02, 9, 12) * sight.size * Math.min(1, room) * density);
+            set("reach", clamp(size * 0.028, 11, 17) * sight.size * Math.min(1, room) * density);
             gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
           } else {
             set("drawn", drawnOf(plane, i, now));

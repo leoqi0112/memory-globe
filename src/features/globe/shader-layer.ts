@@ -2,6 +2,7 @@ import type { CustomLayerInterface } from "maplibre-gl";
 
 export type Brush = {
   gl: WebGL2RenderingContext;
+  program: WebGLProgram;
   /** How many dots of the screen make up one pixel of the page. */
   density: number;
   /** Takes a globe with a radius of one, in MapLibre's axes, to the picture. */
@@ -53,6 +54,7 @@ export function shaderLayer(
       gl.enable(gl.BLEND);
       paint({
         gl,
+        program,
         density: gl.drawingBufferWidth / (gl.canvas as HTMLCanvasElement).clientWidth,
         matrix: Array.from(modelViewProjectionMatrix),
         set(name, value) {

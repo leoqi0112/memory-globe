@@ -1,8 +1,8 @@
 import type { StyleSpecification } from "maplibre-gl";
-import { besideDot, LETTERS } from "./names";
+import { besideToken, FONT, LETTERS } from "./names";
 
 /**
- * The marks of the cities and their names. The Earth and the routes below them are layers of our own. `colour` looks up
+ * The tokens of the cities and their names. The Earth and the routes below them are layers of our own. `colour` looks up
  * one of the app's colours.
  */
 export function mapStyle(colour: (name: string) => string): StyleSpecification {
@@ -11,20 +11,6 @@ export function mapStyle(colour: (name: string) => string): StyleSpecification {
     projection: { type: "globe" },
     sources: { cities: { type: "geojson", data: { type: "FeatureCollection", features: [] } } },
     layers: [
-      // The same marks as in the list: a dot for visited, a ring for the wishlist, both together, a dashed ring for a
-      // stop on a planned trip, or a speck. All have a dark edge, because the ground below them can be bright.
-      {
-        id: "specks",
-        type: "circle",
-        source: "cities",
-        filter: ["!", ["any", ["get", "visited"], ["get", "wished"], ["get", "planned"]]],
-        paint: {
-          "circle-radius": 2.25,
-          "circle-color": colour("paper"),
-          "circle-stroke-color": colour("ink"),
-          "circle-stroke-width": 1.25,
-        },
-      },
       {
         id: "chosen",
         type: "symbol",
@@ -33,33 +19,17 @@ export function mapStyle(colour: (name: string) => string): StyleSpecification {
         layout: { "icon-image": "chosen", "icon-allow-overlap": true, "icon-ignore-placement": true },
       },
       {
-        id: "plans",
+        id: "tokens",
         type: "symbol",
         source: "cities",
-        filter: ["all", ["get", "planned"], ["!", ["any", ["get", "visited"], ["get", "wished"]]]],
-        layout: { "icon-image": "planned", "icon-allow-overlap": true, "icon-ignore-placement": true },
-      },
-      {
-        id: "rings",
-        type: "symbol",
-        source: "cities",
-        filter: ["get", "wished"],
         layout: {
-          "icon-image": ["case", ["get", "visited"], "wished-and-visited", "wished"],
+          "icon-image": ["get", "token"],
+          // On the small globe of a phone they would otherwise cover whole countries.
+          "icon-size": ["interpolate", ["linear"], ["zoom"], 1.2, 0.8, 2.5, 1, 3.6, 1.15],
           "icon-allow-overlap": true,
           "icon-ignore-placement": true,
-        },
-      },
-      {
-        id: "dots",
-        type: "circle",
-        source: "cities",
-        filter: ["get", "visited"],
-        paint: {
-          "circle-radius": ["case", ["get", "small"], 3, ["get", "wished"], 4, 5],
-          "circle-color": colour("visited"),
-          "circle-stroke-color": colour("ink"),
-          "circle-stroke-width": ["case", ["get", "wished"], 0, 1.5],
+          // The most important ones lie on top.
+          "symbol-sort-key": ["-", ["get", "rank"]],
         },
       },
       {
@@ -68,23 +38,18 @@ export function mapStyle(colour: (name: string) => string): StyleSpecification {
         source: "cities",
         layout: {
           "text-field": ["get", "name"],
-          "text-font": ["Newsreader"],
+          "text-font": FONT,
           "text-size": LETTERS,
           // A name that fits nowhere is left out.
-          "text-variable-anchor-offset": besideDot(),
+          "text-variable-anchor-offset": besideToken(),
           "text-justify": "auto",
           "text-line-height": 1,
           "text-padding": 1,
           "symbol-sort-key": ["get", "rank"],
         },
-        paint: {
-          "text-color": colour("paper"),
-          "text-halo-color": colour("ink"),
-          "text-halo-width": 1.5,
-          "text-halo-blur": 0.5,
-        },
+        paint: { "text-color": colour("paper"), "text-halo-color": colour("ink"), "text-halo-width": 2.5 },
       },
-      // Invisible, but the names keep clear of it, so that none covers another city's dot.
+      // Invisible, but the names keep clear of it, so that none covers another city's token.
       {
         id: "obstacles",
         type: "symbol",

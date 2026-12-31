@@ -11,19 +11,12 @@ export async function openAtlas(page: Page) {
 
 export const dots = async (page: Page) => (await look(page)).dots;
 
-/** The middle of the part of the window that no overlay covers, and the radius of the whole globe in it. */
+/** The middle of the part of the window that is kept free for the globe, and the radius of the whole globe in it. */
 export async function middleOfFreeSpace(page: Page): Promise<Point & { radius: number }> {
-  const window = page.viewportSize() as { width: number; height: number };
-  const [header, list, panel] = await Promise.all(
-    overlays(page).map(async (overlay) => ((await overlay.isVisible()) ? overlay.boundingBox() : null)),
-  );
-  const sheet = list ?? panel;
-  if (!header || !sheet) throw new Error("the page has no header or no list");
-  // Side by side on a wide screen, or one above the other on a phone.
-  const isWide = sheet.width < window.width;
-  const [left, right] = isWide ? [sheet.x + sheet.width, list && panel ? panel.x : window.width] : [0, window.width];
-  const [top, bottom] = isWide ? [0, window.height] : [header.height, sheet.y];
-  return { x: (left + right) / 2, y: (top + bottom) / 2, radius: 0.45 * Math.min(right - left, bottom - top) };
+  const space = await page.locator(".globe-space").boundingBox();
+  if (!space) throw new Error("the page has no space for the globe");
+  const { x, y, width, height } = space;
+  return { x: x + width / 2, y: y + height / 2, radius: 0.45 * Math.min(width, height) };
 }
 
 const picture = (page: Page) => page.screenshot({ mask: overlays(page) });
@@ -76,19 +69,22 @@ export type Place = [lng: number, lat: number];
 /** What the globe shows at first. */
 export const START: Place = [-20, 18];
 
-/** Where a place appears on the screen when the globe has this radius and is seen from above `centre`. */
-export async function onScreen(page: Page, [lng, lat]: Place, centre = START, radius?: number): Promise<Point> {
+/** Where places appear on the screen when the globe has this radius and is seen from above `centre`. */
+export async function onScreen(page: Page, centre = START, radius?: number): Promise<(place: Place) => Point> {
   const middle = await middleOfFreeSpace(page);
   const { height: windowHeight } = page.viewportSize() as { height: number };
   const size = radius ?? radiusForOutline(middle.radius, windowHeight);
   const height = cameraHeight(size, windowHeight);
   const sin = (degrees: number) => Math.sin((degrees * Math.PI) / 180);
   const cos = (degrees: number) => sin(degrees + 90);
-  const [across, centreLat] = [cos(lat) * sin(lng - centre[0]), centre[1]];
-  const upwards = cos(centreLat) * sin(lat) - sin(centreLat) * cos(lat) * cos(lng - centre[0]);
-  const forwards = sin(centreLat) * sin(lat) + cos(centreLat) * cos(lat) * cos(lng - centre[0]);
-  const scale = (size * height) / (1 + height - forwards);
-  return { x: middle.x + across * scale, y: middle.y - upwards * scale };
+  const [centreLng, centreLat] = centre;
+  return ([lng, lat]) => {
+    const across = cos(lat) * sin(lng - centreLng);
+    const upwards = cos(centreLat) * sin(lat) - sin(centreLat) * cos(lat) * cos(lng - centreLng);
+    const forwards = sin(centreLat) * sin(lat) + cos(centreLat) * cos(lat) * cos(lng - centreLng);
+    const scale = (size * height) / (1 + height - forwards);
+    return { x: middle.x + across * scale, y: middle.y - upwards * scale };
+  };
 }
 
 /** The lines are thin, so on the small globe of a phone there are only so many blue pixels. */
@@ -114,8 +110,6 @@ export async function countDrawings(page: Page) {
     };
     Object.assign(window, { countDrawings: () => drawings });
   });
-  // The finer relief would arrive at any time, and then the globe has to be drawn once more. So it never does.
-  await page.route(/relief-8192/, () => {});
   const drawings = () => page.evaluate(() => (window as unknown as { countDrawings: () => number }).countDrawings());
   /** Once the globe has been at rest for a second. */
   const drawingsAtRest = async () => {

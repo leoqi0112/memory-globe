@@ -1,6 +1,7 @@
 import { type ReactNode, type RefObject, useId, useRef, useState } from "react";
 import { type DateFields, type Problem, readStay, type Stay, toFields } from "@/domain/dates";
-import { FIELD } from "./note-field";
+import { Icon } from "./icon";
+import { FIELD, LABEL } from "./note-field";
 
 type Dates = Record<Problem["at"], DateFields>;
 
@@ -65,7 +66,11 @@ export function StayFields({ stay, remark }: { stay: StayInput; remark?: string 
   return (
     <div>
       {/* biome-ignore lint/a11y/noStaticElementInteractions: it only notices when the focus leaves the fields inside */}
-      <div ref={fields} onBlur={({ currentTarget, relatedTarget }) => !currentTarget.contains(relatedTarget) && tell()}>
+      <div
+        ref={fields}
+        onBlur={({ currentTarget, relatedTarget }) => !currentTarget.contains(relatedTarget) && tell()}
+        className="grid gap-2"
+      >
         {(["from", "until"] as const).map((at) => (
           <DateRow
             key={at}
@@ -115,13 +120,13 @@ function DateRow({ at, value, isWrong, hint, onChange }: DateRowProps) {
         aria-label="Day"
         placeholder="Day"
         maxLength={2}
-        className={`${FIELD} h-11 w-9 tabular-nums lg:h-9`}
+        className={`${FIELD} h-11 w-13 text-center tabular-nums lg:h-10`}
       />
-      <div className="relative flex min-w-24 flex-1">
+      <div className="relative flex min-w-23 flex-1">
         <select
           {...field("month")}
           aria-label="Month"
-          className={`${FIELD} h-11 flex-1 cursor-pointer pr-4 lg:h-9 ${value.month ? "" : "text-faint!"}`}
+          className={`${FIELD} h-11 flex-1 cursor-pointer pr-7 lg:h-10 ${value.month ? "" : "text-faint!"}`}
         >
           <option value="">Month</option>
           {MONTHS.map((month, index) => (
@@ -130,14 +135,7 @@ function DateRow({ at, value, isWrong, hint, onChange }: DateRowProps) {
             </option>
           ))}
         </select>
-        <svg
-          viewBox="0 0 10 6"
-          className="pointer-events-none absolute top-1/2 right-0 h-1.5 w-2.5 -translate-y-1/2 fill-none stroke-muted"
-          strokeWidth="1.25"
-          aria-hidden="true"
-        >
-          <path d="m.75.75 4.25 4.25 4.25-4.25" />
-        </svg>
+        <Icon name="down" className="pointer-events-none absolute top-1/2 right-2 size-4 -translate-y-1/2 text-muted" />
       </div>
       <input
         {...typed}
@@ -145,7 +143,7 @@ function DateRow({ at, value, isWrong, hint, onChange }: DateRowProps) {
         aria-label="Year"
         placeholder="Year"
         maxLength={4}
-        className={`${FIELD} h-11 w-12 tabular-nums lg:h-9`}
+        className={`${FIELD} h-11 w-16 text-center tabular-nums lg:h-10`}
       />
     </FieldRow>
   );
@@ -156,9 +154,9 @@ type FieldRowProps = { label: string; className?: string; "data-dates"?: string;
 /** Fields that belong together, with their name in front of them. */
 export function FieldRow({ label, className = "", children, ...rest }: FieldRowProps) {
   return (
-    <fieldset {...rest} className={`flex min-w-0 flex-wrap items-center gap-x-2 @xs:gap-x-3 ${className}`}>
+    <fieldset {...rest} className={`flex min-w-0 flex-wrap items-center gap-2 ${className}`}>
       <legend className="sr-only">{label}</legend>
-      <span aria-hidden="true" className="w-10 shrink-0 text-[0.8125rem] text-muted">
+      <span aria-hidden="true" className={`w-10 shrink-0 ${LABEL}`}>
         {label}
       </span>
       {children}

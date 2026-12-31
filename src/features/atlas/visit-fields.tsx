@@ -1,8 +1,9 @@
 import { useId } from "react";
 import { LONGEST_NOTE, type Visit } from "@/domain/visit";
+import { Button } from "./button";
+import { Icon } from "./icon";
 import { FieldsEnd, NoteField } from "./note-field";
 import { FieldRow, StayFields, type StayInput } from "./stay-fields";
-import { TextButton } from "./text-button";
 
 const RATINGS = [null, 1, 2, 3, 4, 5];
 
@@ -17,15 +18,15 @@ type Props = {
 export function VisitFields({ visit, stay, onChange, onDelete }: Props) {
   const name = useId();
   return (
-    <div className="@xl:order-last col-span-2 grid @2xl:grid-cols-[19rem_minmax(0,1fr)] grid-cols-[minmax(0,1fr)] gap-x-10 gap-y-4">
+    <div className="@xl:order-last col-span-2 grid @2xl:grid-cols-[19rem_minmax(0,1fr)] grid-cols-[minmax(0,1fr)] gap-x-8 gap-y-4">
       <div>
         <StayFields stay={stay} />
-        <FieldRow label="Rating" className="mt-2">
-          <div className="flex min-w-[min(12rem,100%)] flex-1">
+        <FieldRow label="Rating" className="mt-3">
+          <div className="flex min-w-[min(12rem,100%)] flex-1 items-center">
             {RATINGS.map((rating) => (
               <label
                 key={rating}
-                className="relative grid h-11 min-w-0 flex-auto cursor-pointer place-items-center border-line border-b px-1 text-base text-muted tabular-nums transition-colors hover:text-paper has-checked:border-paper has-checked:text-paper has-focus-visible:outline-2 has-focus-visible:outline-paper lg:h-9"
+                className={`relative grid h-11 min-w-0 flex-auto cursor-pointer place-items-center rounded-lg px-0.5 transition-[color,scale] hover:scale-110 has-focus-visible:outline-3 has-focus-visible:outline-paper motion-reduce:transition-none lg:h-10 ${rating !== null && rating <= (visit.rating ?? 0) ? "text-wished" : "text-line hover:text-faint"}`}
               >
                 <input
                   type="radio"
@@ -34,7 +35,18 @@ export function VisitFields({ visit, stay, onChange, onDelete }: Props) {
                   onChange={() => onChange({ ...visit, rating })}
                   className="sr-only"
                 />
-                {rating ?? <span className="text-[0.8125rem]">None</span>}
+                {rating === null ? (
+                  <span
+                    className={`text-[0.8125rem] ${visit.rating === null ? "font-extrabold text-paper" : "text-muted"}`}
+                  >
+                    None
+                  </span>
+                ) : (
+                  <>
+                    <Icon name="star" className="size-7" />
+                    <span className="sr-only">{rating}</span>
+                  </>
+                )}
               </label>
             ))}
           </div>
@@ -48,7 +60,11 @@ export function VisitFields({ visit, stay, onChange, onDelete }: Props) {
         onChange={(note) => onChange({ ...visit, note })}
       />
       <FieldsEnd note={visit.note} longest={LONGEST_NOTE}>
-        {onDelete && <TextButton onClick={onDelete}>Delete visit</TextButton>}
+        {onDelete && (
+          <Button icon="bin" onClick={onDelete} className="[--depth:2px] [--face:var(--color-line)]">
+            Delete visit
+          </Button>
+        )}
       </FieldsEnd>
     </div>
   );

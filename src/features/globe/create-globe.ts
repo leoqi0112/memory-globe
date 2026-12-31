@@ -4,18 +4,18 @@ import type { City } from "@/domain/city";
 import type { CityId, TripId } from "@/domain/ids";
 import type { Trip } from "@/domain/trip";
 import { earthLayer } from "./earth-layer";
-import { decodeEarth, type EarthFiles, loadFinerRelief } from "./earth-maps";
+import { decodeEarth } from "./earth-map";
 import { mapStyle } from "./map-style";
-import { drawPicture, PIXEL_RATIO } from "./marks";
-import { type Label, LETTERS, sidesAtRest, sidesInPassing, squaresUnder } from "./names";
+import { drawPicture, PIXEL_RATIO, type Token, tokenOf } from "./marks";
+import { FONT, type Label, LETTERS, sidesAtRest, sidesInPassing, squaresUnder } from "./names";
 import { advance, isMoving, land, type Plane, planesFor, sightOf, takeOff, visit } from "./planes";
 import { routeLayer } from "./route-layer";
 import { besidePlane, type Leg, type Route, routesOf } from "./routes";
+import { sceneryLayer } from "./scenery-layer";
 import { flow, INTERVAL, newSea, paceOf } from "./sea";
 import { dot, middleOf, type Place, SIGHT, vectorOf } from "./sphere";
 import {
   cameraHeight,
-  clearPartOf,
   distanceTo,
   type Frame,
   facesCamera,
@@ -39,7 +39,7 @@ export type Mark = {
   planned: boolean;
   /** Which stops of the chosen trip it is, such as "1, 4". They stand before its name. */
   numbers?: string;
-  /** Only a small dot, without its name. */
+  /** Only a small token, without its name. */
   isSmall?: boolean;
 };
 
@@ -79,7 +79,7 @@ export type GlobeEvents = {
 };
 
 const START = { lng: -20, lat: 18 };
-const NAMES_FONT = `${LETTERS}px Newsreader`;
+const NAMES_FONT = `${LETTERS}px ${FONT.map((name) => `"${name}"`).join(", ")}`;
 const DEGREES_PER_SECOND = 2;
 /** How much of the free space the whole globe takes up. */
 const FILL = 0.9;
@@ -93,8 +93,8 @@ const HALF_WAY_ROUND = 20_015_000;
 const REACH = 22;
 /** The same for the line of a trip, which can lie close to others. */
 const LINE_REACH = 12;
-/** How much room there is around the cities of a trip, in pixels. A name needs more beside its dot than above it. */
-const MARGIN = { x: 60, y: 30 };
+/** How much room there is around the cities of a trip, in pixels. A name needs more beside its token than above it. */
+const MARGIN = { x: 80, y: 44 };
 /** How many times as large as when it is seen whole the globe can be while the years go by. */
 const LARGEST_WHILE_FAR = 1.5;
 /** How far an arrow key turns the globe, in pixels. */
@@ -108,7 +108,7 @@ const STEPS: Record<string, [number, number]> = {
 export function createGlobe(
   container: HTMLElement,
   firstFrame: Frame,
-  earth: Promise<EarthFiles>,
+  earth: Promise<Blob>,
   events: GlobeEvents,
 ): Globe {
   let frame = firstFrame;
@@ -133,6 +133,8 @@ export function createGlobe(
   let followed: Plane | null = null;
   /** Whether a finger or a mouse button is down on the globe. */
   let isHeld = false;
+  /** Whether a person is moving the globe right now. */
+  let isTurned = false;
 
   const calm = matchMedia("(prefers-reduced-motion: reduce)");
   const listening = new AbortController();
@@ -233,11 +235,10 @@ export function createGlobe(
 
   /** Large enough to see all of these cities at once, but never smaller than the whole globe. */
   function radiusFor(cities: City[], from: Place, isFar: boolean) {
-    const clear = clearPartOf(frame);
     const half = (free: number, taken: number) => Math.max(free / 2 - taken, free / 4);
     const room = {
-      x: half(frame.width - frame.left - frame.right, clear.left - frame.left + MARGIN.x),
-      y: half(frame.height - frame.top - frame.bottom, clear.top - frame.top + MARGIN.y),
+      x: half(frame.width - frame.left - frame.right, MARGIN.x),
+      y: half(frame.height - frame.top - frame.bottom, MARGIN.y),
     };
     const largest = isFar ? LARGEST_WHILE_FAR * wholeRadius() : radiusNearby();
     return Math.max(wholeRadius(), Math.min(radiusToFit(cities, from, room, frame.height), largest));
@@ -284,14 +285,16 @@ export function createGlobe(
       return sidesInPassing(label, squaresUnder(own, view, frame), view);
     };
     const features = labels.map((label) => {
-      const { city, name, visited, wished, planned, rank, isChosen, isSmall = false } = label;
+      const { city, name, rank, isChosen, isSmall } = label;
+      const token: Token = isSmall ? "past" : tokenOf(label);
+      const at = sides?.get(city.id);
       return {
         type: "Feature" as const,
         properties: {
-          ...{ id: city.id, name, visited, wished, planned, rank },
-          chosen: isChosen,
-          small: isSmall,
-          sides: sides ? (sides.get(city.id) ?? "right") : inPassing(label),
+          ...{ id: city.id, token, rank, chosen: isChosen },
+          // One that a window covers in part is left out, but it is there as soon as someone moves the globe.
+          name: at?.isWhole === false && !isTurned ? "" : name,
+          sides: sides ? (at?.side ?? "right") : inPassing(label),
         },
         geometry: { type: "Point" as const, coordinates: [city.lng, city.lat] },
       };
@@ -350,16 +353,14 @@ export function createGlobe(
   const isLoaded = map.once("load");
   // This happens again when the browser gives the graphics back, and by then it has forgotten the layers.
   map.on("style.load", async () => {
-    map.addLayer(routeLayer(viewpoint, movePlanes, colour), "specks");
+    map.addLayer(routeLayer(viewpoint, movePlanes, colour), "chosen");
     drawn = "";
     void draw();
     try {
-      const maps = await decodeEarth(await earth);
+      const picture = await decodeEarth(await earth);
       if (listening.signal.aborted || map.getLayer("earth")) return;
-      // The finer relief takes up more memory than a phone can spare.
-      const refine = matchMedia("(width >= 64rem)").matches ? loadFinerRelief : null;
-      const options = { maps, refine, viewpoint, seconds: secondsOfSea, isCalm: () => calm.matches };
-      map.addLayer(earthLayer({ ...options, repaint: () => map.triggerRepaint() }), "routes");
+      map.addLayer(earthLayer({ map: picture, viewpoint, seconds: secondsOfSea }), "routes");
+      map.addLayer(sceneryLayer({ viewpoint, seconds: () => sea.age / 1000 }), "routes");
     } catch (error) {
       console.warn("The Earth could not be loaded:", error);
       events.onFailed();
@@ -426,10 +427,14 @@ export function createGlobe(
   watchSharpness();
 
   map.on("movestart", ({ originalEvent }) => {
-    if (originalEvent) moved = true;
+    if (!originalEvent) return;
+    moved = true;
+    isTurned = true;
+    void draw();
   });
   // From there, the lines lead away from the cities in other directions, and the names have to make room for them.
   map.on("moveend", () => {
+    isTurned = false;
     if (moved) void draw();
   });
   container.addEventListener("pointerdown", () => {

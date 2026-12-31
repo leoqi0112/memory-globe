@@ -4,12 +4,12 @@ import type { CityEntry } from "@/domain/atlas";
 import type { Trip } from "@/domain/trip";
 import { isBlank, newVisit, type Visit } from "@/domain/visit";
 import { useAtlas } from "./atlas-store";
+import { Button } from "./button";
 import { MarkButton } from "./mark-button";
-import { TextButton } from "./text-button";
 import { VisitEntry } from "./visit-entry";
 
 /** What someone has recorded about a city: whether they were there or want to go, when that was, and their notes. */
-export function Journal({ entry, trips }: { entry: CityEntry; trips: Trip[] }) {
+export function Journal({ entry, trips, worth }: { entry: CityEntry; trips: Trip[]; worth: number }) {
   const { storage, deleted, setWished, saveVisit, deleteVisits, restoreVisits } = useAtlas();
   const { city, visits, wished, stops } = entry;
   const root = useRef<HTMLElement>(null);
@@ -75,29 +75,37 @@ export function Journal({ entry, trips }: { entry: CityEntry; trips: Trip[] }) {
   }
 
   return (
-    <section ref={root} aria-label="Journal" className="mt-2 lg:mt-6">
+    <section ref={root} aria-label="Journal" className="flex flex-col gap-3">
       {canChange && (
-        <fieldset className="flex min-w-0 flex-wrap border-line border-t">
+        <fieldset className="flex min-w-0 flex-wrap gap-2.5">
           <legend className="sr-only">{city.name}</legend>
           {/* The second click of a double click would undo the first. */}
           <MarkButton
-            mark={{ visited: isVisited, wished: false, planned: false }}
+            mark="visited"
             isPressed={isVisited}
             onClick={({ detail }) => detail < 2 && setVisited(!isVisited)}
+            className="relative h-13 gap-2 px-3 text-base"
           >
             Visited
+            {!isVisited && worth > 0 && (
+              // On the corner of the key, where it takes no room. When it goes, nothing else moves.
+              <span className="absolute -top-2.5 right-2 rounded-full bg-go px-2 py-1 text-ink text-xs leading-none shadow-[0_2px_0_var(--color-go-edge)]">
+                +{worth} XP
+              </span>
+            )}
           </MarkButton>
           <MarkButton
-            mark={{ visited: false, wished, planned: false }}
+            mark="wished"
             isPressed={wished}
             onClick={({ detail }) => detail < 2 && setWished(city, !wished)}
+            className="h-13 gap-2 px-3 text-base"
           >
             Wishlist
           </MarkButton>
         </fieldset>
       )}
       {shown.length > 0 && (
-        <ol aria-label="Visits">
+        <ol aria-label="Visits" className="grid gap-3">
           {shown.map((visit, at) => (
             <VisitEntry
               key={visit.id}
@@ -113,31 +121,25 @@ export function Journal({ entry, trips }: { entry: CityEntry; trips: Trip[] }) {
         </ol>
       )}
       {/* Always present, because screen readers announce a change to a region but not the arrival of a new one. */}
-      <div role="status">
+      <div role="status" className="empty:-mt-3">
         {isHeldBack && made && (
-          <p className="wrap-anywhere border-line border-t py-3 text-pretty text-[0.8125rem] text-muted leading-5">
+          <p className="wrap-anywhere text-pretty text-[0.8125rem] text-muted leading-5">
             {city.name} is a stop on “{made.name}”, a completed trip, so it stays visited.
           </p>
         )}
         {lost > 0 && (
-          <p className="flex items-center gap-4 border-line border-t py-1 text-[0.8125rem] text-muted">
+          <p className="flex items-center gap-4 text-[0.8125rem] text-muted">
             {lost === 1 ? "Visit deleted" : `${lost} visits deleted`}
-            <TextButton
-              data-part="undo"
-              onClick={() => moveOn(() => restoreVisits(city), "[aria-pressed]")}
-              className="text-paper underline underline-offset-4"
-            >
+            <Button data-part="undo" icon="undo" onClick={() => moveOn(() => restoreVisits(city), "[aria-pressed]")}>
               Undo
-            </TextButton>
+            </Button>
           </p>
         )}
       </div>
       {canChange && isVisited && shown.length === visits.length && (
-        <div className="border-line border-t py-1">
-          <TextButton data-part="add" onClick={add}>
-            Add another visit
-          </TextButton>
-        </div>
+        <Button data-part="add" icon="plus" onClick={add} className="self-start">
+          Add another visit
+        </Button>
       )}
     </section>
   );

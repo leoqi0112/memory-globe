@@ -1,25 +1,23 @@
-import { DASHED, RING } from "../globe/marks";
+import { TOKENS, tokenOf } from "../globe/marks";
 
-type Props = { visited: boolean; wished: boolean; planned: boolean };
+type Props = { visited: boolean; wished: boolean; planned: boolean; className?: string };
 
-/**
- * Told apart by shape as well as colour: a dot for visited, a ring for the wishlist, or both together. A city that is
- * neither gets a dashed ring if a planned trip stops there, and otherwise a speck.
- */
-export function StatusMark({ visited, wished, planned }: Props) {
-  const isBlank = !visited && !wished;
+/** The token of a city, as it lies on the globe. */
+export function StatusMark({ className = "size-6", ...status }: Props) {
   return (
-    <svg viewBox="-8 -8 16 16" className="size-4 shrink-0 self-center" aria-hidden="true">
-      {(wished || (isBlank && planned)) && (
-        <circle
-          r={visited ? RING.around : RING.alone}
-          strokeWidth={RING.width}
-          strokeDasharray={wished ? undefined : DASHED.join(" ")}
-          className="fill-none stroke-wished"
+    <svg viewBox="-12 -12 24 24" className={`shrink-0 overflow-visible ${className}`} aria-hidden="true">
+      {TOKENS[tokenOf(status)].map(({ path, fill, stroke, width }: (typeof TOKENS)["visited"][number], i) => (
+        <path
+          // biome-ignore lint/suspicious/noArrayIndexKey: these never change their order
+          key={i}
+          d={path}
+          fill={fill ? `var(--color-${fill})` : "none"}
+          stroke={stroke && `var(--color-${stroke})`}
+          strokeWidth={width}
+          strokeLinecap="round"
+          strokeLinejoin="round"
         />
-      )}
-      {visited && <circle r={wished ? 3.5 : 4.5} className="fill-visited" />}
-      {isBlank && !planned && <circle r="1.5" className="fill-faint" />}
+      ))}
     </svg>
   );
 }

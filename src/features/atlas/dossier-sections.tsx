@@ -4,6 +4,7 @@ import type { City } from "@/domain/city";
 import { formatDate } from "@/domain/dates";
 import type { Dossier } from "@/domain/dossier";
 import { highlightMapLink } from "@/domain/links";
+import { Icon, type IconName } from "./icon";
 import { OutsideLink } from "./outside-link";
 import { useWorks } from "./use-works";
 
@@ -19,45 +20,45 @@ export function DossierSections({ city, dossier }: { city: City; dossier: Dossie
 
   return (
     <>
-      <div className="mt-5 grid @xl:grid-cols-2 gap-x-8 lg:mt-6">
-        <Section title="Places" items={places(dossier.places)} />
-        <Section title="Stays" items={places(dossier.stays)} />
-        <Section title="Restaurants" items={places(dossier.restaurants)} />
-        <Section title="Books" items={culture((kind) => kind === "book")} />
-        <Section title="Films and series" items={culture((kind) => kind !== "book")} />
+      <div className="grid @xl:grid-cols-2 items-start gap-3">
+        <Section title="Places" icon="map" colour="bg-go" items={places(dossier.places)} />
+        <Section title="Stays" icon="bed" colour="bg-level" items={places(dossier.stays)} />
+        <Section title="Restaurants" icon="meal" colour="bg-planned" items={places(dossier.restaurants)} />
+        <Section title="Books" icon="book" colour="bg-wished" items={culture((kind) => kind === "book")} />
+        <Section title="Films and series" icon="film" colour="bg-visited" items={culture((kind) => kind !== "book")} />
       </div>
       {works === "failed" && (
-        <p className="border-line border-t py-4 text-[0.8125rem] text-muted">
-          The books, films and series could not be loaded.
-        </p>
+        <p className="text-[0.8125rem] text-muted">The books, films and series could not be loaded.</p>
       )}
-      <p className="border-line border-t pt-4 text-[0.8125rem] text-faint">
-        Last checked in {formatDate(DOSSIERS_CHECKED)}
-      </p>
+      <p className="text-[0.8125rem] text-faint">Last checked in {formatDate(DOSSIERS_CHECKED)}</p>
     </>
   );
 }
 
 type Item = { name: string; note: string; link: string };
+type SectionProps = { title: string; icon: IconName; colour: string; items: Item[] };
 
-function Section({ title, items }: { title: string; items: Item[] }) {
+function Section({ title, icon, colour, items }: SectionProps) {
   const id = useId();
   if (items.length === 0) return null;
   return (
-    <section aria-labelledby={id} className="border-line border-t pt-4 pb-6">
-      <h3 id={id} className="text-[0.8125rem] text-muted">
+    <section aria-labelledby={id} className="rounded-2xl bg-raised p-3.5 shadow-[0_3px_0_#14151a]">
+      <h3 id={id} className="display flex items-center gap-2.5 text-base leading-tight">
+        <span className={`grid size-8 place-items-center rounded-[0.625rem] text-ink ${colour}`}>
+          <Icon name={icon} className="size-5" />
+        </span>
         {title}
       </h3>
-      <ul className="mt-2.5 grid gap-3">
+      <ul className="mt-3 grid gap-2.5">
         {items.map(({ name, note, link }) => (
           <li key={name}>
             <OutsideLink
               href={link}
-              className="font-serif text-[1.125rem] leading-snug underline decoration-1 decoration-line underline-offset-4 transition-colors hover:decoration-paper"
+              className="rounded-sm font-extrabold text-[0.9375rem] leading-snug underline decoration-2 decoration-line underline-offset-4 transition-colors hover:decoration-paper"
             >
               {name}
             </OutsideLink>
-            <p className="mt-0.5 text-pretty text-[0.8125rem] text-muted leading-5">{note}</p>
+            <p className="mt-0.5 text-pretty text-[0.8125rem] text-muted leading-snug">{note}</p>
           </li>
         ))}
       </ul>

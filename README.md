@@ -1,11 +1,12 @@
 # Memory Globe
 
-An atlas of where you have been and where you want to go. It keeps everything in your own browser and sends nothing away.
+An atlas of where you have been and where you want to go, which plays like a game. It keeps everything in your own browser
+and sends nothing away.
 
-It begins with twelve cities and some sample travels on a globe, and flies to the city you choose. A paper plane draws the
-route of each trip: a whole line for one you have made, a dashed one for one you are planning. Each of the twelve cities
-comes with a few places to see, stay and eat, and with books, films and series that belong to it. The search finds more
-than 9,000 other places to add.
+It begins with twelve cities and some sample travels on a cartoon Earth, and flies to the city you choose. A little plane
+draws the route of each trip: a whole line for one you have made, a dashed one for one you are planning. Each of the twelve
+cities comes with a few places to see, stay and eat, and with books, films and series that belong to it. The search finds
+more than 9,000 other places to add.
 
 ## Run it
 
@@ -49,6 +50,15 @@ shows all of it, the camera goes along with the plane.
 Timeline lists your years with their cities and completed trips. Choose a year to see it on the globe, or let all of them
 go by one after another. Only visits and trips with a date can appear there; the year alone is enough.
 
+## Collect points and badges
+
+Each city you have visited is worth 100 XP. The first one in a country adds 50 and the first one on a continent 100, and a
+completed trip is worth another 50. Under Badges there are twelve to collect, from City Hopper to Trip Planner. Each has
+three stars, and each star is worth 50 XP. All of them together make up your level.
+
+None of this is saved, because it follows from your atlas: whatever you delete there takes its XP with it. The sample
+travels count as well, until you remove them.
+
 ## See it on the web
 
 Every push to `main` is checked, built and published at https://leoqi0112.github.io/memory-globe/ by
@@ -75,21 +85,22 @@ BASE_URL=https://leoqi0112.github.io/memory-globe/ npm run test:browser   # test
 
 | Folder               | What it holds                                                                             |
 | -------------------- | ----------------------------------------------------------------------------------------- |
-| `src/domain`         | What a city, visit, trip and wish are, and the rules they follow. No storage, no screens. |
+| `src/domain`         | What a city, visit, trip and wish are, their rules, and those of the game. No screens.    |
 | `src/data`           | The curated cities, what the app says about them, the sample travels, and all the places. |
 | `src/culture`        | `CultureSource`, the one interface that books, films and series come through.             |
 | `src/storage`        | `AtlasRepository`, the one interface the app saves through, its engines, and backups.     |
 | `src/features/atlas` | The screens and the state behind them.                                                    |
-| `src/features/globe` | The Earth, its sea and the routes: how they look, and where camera and planes go.         |
+| `src/features/globe` | The Earth and everything on it, the routes, and where the camera and the planes go.       |
 | `app`                | The page, its fonts, its colours and its layout.                                          |
-| `scripts`            | Pack the maps of the Earth and the list of places. Only needed to change these.           |
+| `scripts`            | Make the map of the Earth and the list of places. Only needed to change these.            |
 
-The globe is a relief of the real Earth. Its heights and depths come from
-[ETOPO 2022](https://www.ncei.noaa.gov/products/etopo-global-relief-model) by NOAA, its colours from
-[Blue Marble](https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/) by NASA Earth Observatory, and
-its coasts from [Natural Earth](https://www.naturalearthdata.com). From so far away nobody could see mountains as high as
-they really are, so they are drawn up to 21 times as high. [MapLibre](https://maplibre.org) moves the camera and draws the
-marks and names. All of this is part of the app, so it needs neither a map service nor a key.
+The globe is a cartoon of the real Earth. Its coasts come from [Natural Earth](https://www.naturalearthdata.com), and have
+been made round. Mountains stand where [ETOPO 2022](https://www.ncei.noaa.gov/products/etopo-global-relief-model) by NOAA
+has them, and forests, grass, deserts and ice lie where
+[Blue Marble](https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/) by NASA Earth Observatory shows
+them. `scripts/pack-earth.mjs` has turned all of that into one small map and a list of everything that stands on it.
+[MapLibre](https://maplibre.org) moves the camera and draws the names. All of this is part of the app, so it needs neither
+a map service nor a key.
 
 The list of places is part of it too. It comes from Natural Earth and [Wikidata](https://www.wikidata.org), whose data
 anyone may use freely. The search puts those places first that the most languages of Wikipedia and Wikivoyage have a page

@@ -1,10 +1,10 @@
 Memory Globe contains the following fonts, open-source software and map data.
 
 ====================================================================================================
-@fontsource-variable/newsreader 6.0.1
+@fontsource-variable/nunito 6.0.2
 ====================================================================================================
 
-Copyright 2020 The Newsreader Project Authors (http://github.com/productiontype/Newsreader)
+Copyright 2014 The Nunito Project Authors (https://github.com/googlefonts/nunito)
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
 This license is copied below, and is also available with a FAQ at:
@@ -99,11 +99,11 @@ FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
 
 ====================================================================================================
-@fontsource-variable/hanken-grotesk 6.0.1
+@fontsource/paytone-one 6.0.2
 ====================================================================================================
 
-Copyright 2021 The Hanken Grotesk Project Authors (https://github.com/marcologous/hanken-grotesk)
-
+Copyright 2011 The Paytone Project Authors (https://github.com/googlefonts/paytoneFont),
+with Reserved Font Names "Paytone" and "Paytone One".
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
 This license is copied below, and is also available with a FAQ at:
@@ -1531,7 +1531,7 @@ The coasts and lakes are made with Natural Earth (https://www.naturalearthdata.c
 ETOPO 2022
 ====================================================================================================
 
-The heights of the land and the depths of the sea come from: NOAA National Centers for Environmental Information. 2022:
+The heights that decide where the mountains stand come from: NOAA National Centers for Environmental Information. 2022:
 ETOPO 2022 15 Arc-Second Global Relief Model. https://doi.org/10.25921/fd45-gt74. They are in the public domain under
 CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/), and not to be used for navigation.
 
@@ -1539,7 +1539,7 @@ CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/), and not to be used
 Blue Marble: Next Generation
 ====================================================================================================
 
-The colours of the land come from images by Reto Stöckli, NASA Earth Observatory
+How green or icy the land is comes from images by Reto Stöckli, NASA Earth Observatory
 (https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/). NASA neither made nor endorses this app.
 
 ====================================================================================================

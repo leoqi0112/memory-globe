@@ -5,7 +5,7 @@ import type { Trip } from "@/domain/trip";
 import type { Mark } from "../globe/create-globe";
 
 /** What the list is about. */
-export type View = "cities" | "trips" | "timeline";
+export type View = "cities" | "trips" | "timeline" | "badges";
 
 type Showing = {
   view: View;
@@ -46,7 +46,8 @@ function ofView({ view, filter, entries, trips }: Showing): Picture {
     return { marks: entries.filter(({ stops }) => stops.length > 0).map(markOf), shown: trips.map(({ id }) => id) };
   // The timeline is only about what has happened.
   const isPast = view === "timeline";
-  const wanted = isPast ? "visited" : filter;
+  // The badges are about everything, and only the list of cities has a filter.
+  const wanted = isPast ? "visited" : view === "cities" ? filter : null;
   const marks = entries.filter((entry) => passes(entry, wanted)).map(markOf);
   return {
     marks: isPast ? marks.map(({ city }) => visited(city)) : marks,

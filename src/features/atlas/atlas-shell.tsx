@@ -16,16 +16,20 @@ import {
   shareOfSamples,
 } from "@/domain/atlas";
 import type { City } from "@/domain/city";
+import { progressOf, worthOf } from "@/domain/progress";
 import { timelineOf } from "@/domain/timeline";
 import type { Aim } from "../globe/create-globe";
 import { Globe } from "../globe/globe";
 import { type AtlasState, chosenTrip, nameIn, type Selection, useAtlas } from "./atlas-store";
+import { BadgeIndex } from "./badge-index";
 import { CityIndex } from "./city-index";
 import { CityPlate } from "./city-plate";
 import { Colophon } from "./colophon";
 import { FilterBar } from "./filter-bar";
+import { Hud } from "./hud";
 import { Panel } from "./panel";
 import { pictureOf, type View } from "./picture";
+import { Rewards } from "./rewards";
 import { rowId } from "./rows";
 import { SearchField } from "./search-field";
 import { SearchResults } from "./search-results";
@@ -33,6 +37,7 @@ import { TripIndex } from "./trip-index";
 import { TripPlate } from "./trip-plate";
 import { UnsavedNotice } from "./unsaved-notice";
 import { useReplay } from "./use-replay";
+import { useRewards } from "./use-rewards";
 import { useSearch } from "./use-search";
 import { useStorage } from "./use-storage";
 import { ViewBar } from "./view-bar";
@@ -52,6 +57,9 @@ export function AtlasShell() {
   const listed = useMemo(() => entries.filter((entry) => passes(entry, filter)), [entries, filter]);
   const nameOf = useMemo(() => nameIn(atlas), [atlas]);
   const timeline = useMemo(() => timelineOf(entries, atlas.trips), [entries, atlas.trips]);
+  const isOpen = storage === "saved" || storage === "temporary";
+  const progress = useMemo(() => progressOf(entries, atlas.trips), [entries, atlas.trips]);
+  const news = useRewards(isOpen ? progress : null);
   const search = useSearch(cities);
   const replay = useReplay(selection !== null);
   // Someone can delete everything that happened in a year while its replay waits.
@@ -143,7 +151,7 @@ export function AtlasShell() {
 
   function changeTo(entry: CityEntry) {
     const { city } = entry;
-    if (storage !== "saved" && storage !== "temporary") return null;
+    if (!isOpen) return null;
     if (!own) return { isIn: false, make: () => actions.addCity(city) };
     const isCurated = CURATED_CITIES.some(({ id }) => id === city.id);
     return isCurated || !isUnused(entry) ? null : { isIn: true, make: () => actions.removeCity(city.id) };
@@ -158,41 +166,40 @@ export function AtlasShell() {
       // Clipped rather than hidden, so that not even moving the focus can push the page out of place.
       className="atlas-layout relative isolate h-dvh overflow-clip"
     >
-      {/* Keeps the text readable when the globe is so close that it passes underneath. The list stays on plain black. */}
-      <div className="pointer-events-none -z-10 -mb-10 bg-linear-to-b from-ink via-60% via-ink/85 to-transparent [grid-area:header] lg:-mr-24 lg:mb-0 lg:bg-linear-to-r lg:from-ink lg:via-80% lg:via-ink lg:[grid-area:1/1/-1/2] sideways:[grid-area:1/1/-1/2] sideways:mb-0 sideways:border-line sideways:border-r sideways:bg-none sideways:bg-ink" />
-
-      {/* One column on a wide screen. On a phone the title lies above the globe and the list below it. */}
-      <div className="contents lg:flex lg:max-h-full lg:flex-col lg:self-start lg:pl-6 lg:[grid-area:1/1/-1/2]">
-        <header className="pointer-events-none relative px-5 pt-5 pb-4 [grid-area:header] lg:px-3 lg:pt-9 lg:pb-0">
-          <div className={search.isOpen ? "max-lg:invisible" : ""}>
-            <h1 className="font-serif text-[1.375rem] leading-tight">Memory Globe</h1>
-            {/* In a window that is hardly taller than two rows, the list needs the room more. */}
-            <p className="mt-1.5 min-h-5 text-[0.8125rem] text-muted leading-5 squat:sr-only" role="status">
-              {storage === "opening" && "Opening your atlas"}
-              {(storage === "saved" || storage === "temporary") && summarise(entries, atlas)}
-            </p>
+      {/* One column on a wide screen. On a phone the score lies above the globe and the list below it. */}
+      <div className="contents lg:flex lg:max-h-full lg:flex-col lg:gap-4 lg:self-start lg:p-4 lg:pb-5 lg:[grid-area:1/1/-1/2]">
+        <header className="window m-2 mb-3 p-3 [grid-area:header] lg:m-0 lg:p-4 sideways:mr-2">
+          <div className="relative">
+            <div className={search.isOpen ? "max-lg:invisible" : ""}>
+              <Hud progress={isOpen ? progress : null} />
+              {/* In a window that is hardly taller than a few rows, the list needs the room more. */}
+              <p className="mt-2 min-h-4 text-[0.8125rem] text-muted leading-tight squat:sr-only" role="status">
+                {storage === "opening" && "Opening your atlas"}
+                {isOpen && summarise(entries, atlas)}
+              </p>
+            </div>
+            <SearchField
+              ref={field}
+              search={search}
+              label={isEditing ? "Find a city to add" : "Find a city"}
+              onEnter={() => {
+                const [first] = [...search.found.inAtlas, ...search.found.others];
+                if (first) choose(first);
+              }}
+              onDown={() => {
+                const [row] = [results.current, list.current].flatMap((part) => part?.querySelector("button") ?? []);
+                row?.focus();
+              }}
+              onCancel={cancelSearch}
+            />
           </div>
-          <SearchField
-            ref={field}
-            search={search}
-            label={isEditing ? "Find a city to add" : "Find a city"}
-            onEnter={() => {
-              const [first] = [...search.found.inAtlas, ...search.found.others];
-              if (first) choose(first);
-            }}
-            onDown={() => {
-              const [row] = [results.current, list.current].flatMap((part) => part?.querySelector("button") ?? []);
-              row?.focus();
-            }}
-            onCancel={cancelSearch}
-          />
           <noscript>
             <style>
               {
-                "header [role=status], search, nav, fieldset { display: none } [data-part=list] { visibility: visible !important }"
+                "header [role=status], header [role=progressbar], search, nav, fieldset { display: none } [data-part=list] { visibility: visible !important }"
               }
             </style>
-            <p className="mt-3 text-[0.8125rem] leading-5">
+            <p className="mt-3 text-[0.8125rem] leading-snug">
               Memory Globe needs JavaScript. Without it, only this list appears.
             </p>
           </noscript>
@@ -201,7 +208,7 @@ export function AtlasShell() {
             missing={Object.values(unreadable).flat().length + countWithoutCity(atlas, entries)}
           />
           {isUnsaved && !selection && (
-            <div className="pointer-events-auto mt-3">
+            <div className="mt-3">
               <UnsavedNotice />
             </div>
           )}
@@ -213,11 +220,17 @@ export function AtlasShell() {
             data-part="list"
             // It is held back because cities that someone has added would push their way in among those already there.
             // On a phone it keeps its height, or a filter would move its own button from under the finger, and the globe.
-            className={`@container flex max-h-full min-h-[46dvh] flex-col self-start [grid-area:sheet] max-lg:above-globe lg:min-h-0 lg:self-stretch lg:[grid-area:1/1] sideways:mr-px sideways:min-h-0 ${selection ? "max-lg:hidden" : ""} ${storage === "opening" ? "hold-back" : covered}`}
+            className={`sheet @container flex max-h-full min-h-[48dvh] flex-col self-start overflow-clip [grid-area:sheet] lg:min-h-0 lg:self-stretch lg:[grid-area:1/1] sideways:mx-2 sideways:mb-3 sideways:max-h-[calc(100%-0.75rem)] sideways:min-h-0 squat:overflow-y-auto ${selection ? "max-lg:hidden" : ""} ${storage === "opening" ? "hold-back" : covered}`}
           >
             {storage !== "newer" && <ViewBar view={view} onView={show} />}
             {storage !== "newer" && view === "cities" && <FilterBar filter={filter} onFilter={setFilter} />}
-            <div key={view} ref={list} className="fade-end overflow-y-auto overscroll-contain">
+            <div
+              key={view}
+              ref={list}
+              // Every other list has a row that can be focused, so that it can be scrolled from the keyboard as well.
+              {...(view === "badges" && { role: "group", tabIndex: 0, "aria-label": "Badges" })}
+              className="fade-ends overflow-y-auto overscroll-contain focus-visible:-outline-offset-4 squat:overflow-visible"
+            >
               {view === "cities" && (
                 <>
                   <CityIndex
@@ -227,7 +240,7 @@ export function AtlasShell() {
                     onLeave={() => field.current?.focus()}
                   />
                   {listed.length === 0 && filter && (
-                    <p className="px-5 py-3 text-[0.9375rem] text-muted leading-relaxed lg:px-3">{NOTHING[filter]}</p>
+                    <p className="px-4 py-2 text-[0.9375rem] text-muted leading-relaxed">{NOTHING[filter]}</p>
                   )}
                   <Colophon />
                 </>
@@ -243,16 +256,17 @@ export function AtlasShell() {
               {view === "timeline" && (
                 <YearIndex {...timeline} replay={replay} onStart={deselect} onLeave={() => field.current?.focus()} />
               )}
+              {view === "badges" && <BadgeIndex badges={progress.badges} />}
             </div>
           </div>
 
           {search.isOpen && (
             <div
               data-part="results"
-              className={`z-10 flex min-h-0 flex-col [grid-column:1/-1] [grid-row:2/-1] max-lg:above-globe lg:[grid-area:1/1] sideways:[grid-area:sheet] sideways:mr-px ${search.typed === "" ? "lg:hidden" : ""}`}
+              className={`sheet z-10 flex min-h-0 flex-col overflow-clip [grid-column:1/-1] [grid-row:2/-1] lg:self-start lg:[grid-area:1/1] lg:max-h-full sideways:mx-2 sideways:mb-3 sideways:[grid-area:sheet] ${search.typed === "" ? "lg:hidden" : ""}`}
             >
               {/* The padding lets the last row be moved above the keyboard of a phone. */}
-              <div className="fade-end overflow-y-auto overscroll-contain max-lg:pb-[50dvh]">
+              <div className="fade-ends overflow-y-auto overscroll-contain max-lg:pb-[50dvh]">
                 <SearchResults
                   ref={results}
                   search={search}
@@ -281,7 +295,14 @@ export function AtlasShell() {
           isCovered={search.isOpen}
           onClose={deselect}
         >
-          {selected && <CityPlate entry={selected} trips={atlas.trips} change={changeTo(selected)} />}
+          {selected && (
+            <CityPlate
+              entry={selected}
+              trips={atlas.trips}
+              change={changeTo(selected)}
+              worth={worthOf(selected.city, progress)}
+            />
+          )}
           {trip && (
             <TripPlate
               key={trip.id}
@@ -301,12 +322,14 @@ export function AtlasShell() {
       )}
 
       <Globe {...{ marks, cities, shown, aim }} trips={atlas.trips} onSelect={pick} onSelectTrip={pickTrip} />
+      <Rewards news={news} />
       {scene && !selection && (
-        // The years of the timeline, as large as on the title page of a chapter. For screen readers they are above.
+        // The years of the timeline, as large as the number of a level. For screen readers they are above.
         <p
           key={scene.year}
           aria-hidden="true"
-          className="pointer-events-none self-end px-5 pb-3 font-light font-serif text-[clamp(3.5rem,min(9vw,18dvh),8rem)] tabular-nums leading-none tracking-[-0.03em] transition-opacity duration-700 [grid-area:space] [text-shadow:0_0_0.2em_var(--color-ink),0_0_0.05em_var(--color-ink)] motion-reduce:transition-none lg:px-10 lg:pb-8 starting:opacity-0"
+          style={{ textShadow: OUTLINE }}
+          className="display drop-in pointer-events-none self-end px-5 pb-3 text-[clamp(3rem,min(8vw,16dvh),7rem)] tabular-nums leading-none [grid-area:space] lg:px-8 lg:pb-6"
         >
           {scene.year}
         </p>
@@ -315,11 +338,18 @@ export function AtlasShell() {
   );
 }
 
+/** Black shadows all around large letters, because the edge that a browser can draw has spikes at their corners. */
+const OUTLINE = Array.from({ length: 24 }, (_, i) => {
+  const [x, y] = [Math.cos, Math.sin].map((part) => (0.07 * part((i * Math.PI) / 12)).toFixed(3));
+  return `${x}em ${y}em var(--color-ink)`;
+}).join();
+
 /** Whether list, globe and panel stand side by side. The same limit as in the stylesheet. */
 const isWide = () => matchMedia("(width >= 64rem)").matches;
 
-/** The row at which the Tab key enters the list. */
-const tabStop = (list: HTMLElement | null) => list?.querySelector<HTMLElement>("[tabindex='0']");
+/** The row at which the Tab key enters the list, or the list itself where it has none. */
+const tabStop = (list: HTMLElement | null) =>
+  list?.tabIndex === 0 ? list : list?.querySelector<HTMLElement>("[tabindex='0']");
 
 const NOTHING: Record<Filter, string> = {
   visited: "No city visited yet.",
@@ -327,7 +357,7 @@ const NOTHING: Record<Filter, string> = {
   planned: "No trip planned yet.",
 };
 
-const SAMPLE_NOTE = { none: "", some: ", including sample travels", all: ", all invented samples" };
+const SAMPLE_NOTE = { none: "", some: ", some samples", all: ", all samples" };
 
 function summarise(entries: CityEntry[], atlas: Atlas): string {
   const visited = entries.filter(({ visits }) => visits.length > 0).length;
@@ -346,7 +376,7 @@ function Notice({ storage, missing }: { storage: AtlasState["storage"]; missing:
   ].filter((message) => message !== false);
 
   return messages.map((message) => (
-    <p key={message} role="alert" className="mt-3 border-notice border-l-2 pl-3 text-[0.8125rem] leading-5">
+    <p key={message} role="alert" className="mt-3 border-notice border-l-4 pl-3 text-[0.8125rem] leading-snug">
       {message}
     </p>
   ));

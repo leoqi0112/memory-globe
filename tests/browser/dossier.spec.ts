@@ -65,13 +65,13 @@ test("lets the sheet of a phone cover the globe, by its handle or by scrolling",
 
   await handle.tap();
   await expect(handle).toHaveAttribute("aria-pressed", "true");
-  await expect.poll(top).toBe(96);
+  await expect.poll(top).toBe(112);
   expect(await rowsOf(page)).toEqual(before);
   await handle.tap();
   await expect.poll(top).toBe(low);
 
   await panel.evaluate((element) => element.scrollTo(0, 200));
-  await expect.poll(top).toBe(96);
+  await expect.poll(top).toBe(112);
   // The next city starts small again.
   await choose(page, "Paris");
   await expect.poll(top).toBe(low);

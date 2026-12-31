@@ -2,7 +2,7 @@ import type { ReactNode, Ref } from "react";
 import { type Atlas, entryOf } from "@/domain/atlas";
 import type { City } from "@/domain/city";
 import { CityRow } from "./city-row";
-import { moveBetweenRows } from "./rows";
+import { moveBetweenRows, ROWS } from "./rows";
 import type { Search } from "./use-search";
 
 type Props = {
@@ -21,9 +21,9 @@ export function SearchResults({ ref, search, atlas, onSelect, onLeave }: Props) 
   const isSettled = typed.trim() !== "" && list !== "waiting";
 
   const rows = (cities: City[]) => (
-    <ul>
+    <ul className={ROWS}>
       {cities.map((city) => (
-        <li key={city.id} className="border-line border-b">
+        <li key={city.id}>
           <CityRow entry={entryOf(city, atlas)} onClick={() => onSelect(city)} />
         </li>
       ))}
@@ -48,9 +48,7 @@ export function SearchResults({ ref, search, atlas, onSelect, onLeave }: Props) 
       {inAtlas.length > 0 && rows(inAtlas)}
       {others.length > 0 && (
         <>
-          <h2 className="border-line border-b px-5 pt-6 pb-2.5 text-[0.8125rem] text-muted lg:px-3">
-            Not in your atlas yet
-          </h2>
+          <h2 className="px-4 pt-3 pb-2 font-extrabold text-[0.8125rem] text-muted">Not in your atlas yet</h2>
           {rows(others)}
         </>
       )}
@@ -61,7 +59,7 @@ export function SearchResults({ ref, search, atlas, onSelect, onLeave }: Props) 
           <button
             type="button"
             onClick={search.load}
-            className="cursor-pointer text-paper underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-paper"
+            className="cursor-pointer rounded-sm font-extrabold text-paper underline decoration-2 decoration-faint underline-offset-4 hover:decoration-paper"
           >
             Try again
           </button>
@@ -72,5 +70,5 @@ export function SearchResults({ ref, search, atlas, onSelect, onLeave }: Props) 
 }
 
 function Note({ children }: { children: ReactNode }) {
-  return <p className="px-5 py-3 text-[0.9375rem] text-muted leading-relaxed lg:px-3">{children}</p>;
+  return <p className="px-4 py-1.5 text-[0.9375rem] text-muted leading-relaxed">{children}</p>;
 }

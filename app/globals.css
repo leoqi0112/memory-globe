@@ -1,22 +1,32 @@
 @import "tailwindcss";
-@import "./newsreader.css";
-@import "@fontsource-variable/hanken-grotesk";
+@import "./fonts.css";
 
 @theme static {
-  /* These are the only colours in the app, beside those of the Earth. */
+  /* These are the only colours in the app, beside those of the Earth. The black stays, and everything else stands on it. */
   --color-*: initial;
   --color-ink: #0c0c0d;
-  --color-raised: #171716;
-  --color-line: #2a2a28;
-  --color-paper: #ece8df;
-  --color-muted: #a5a198;
-  --color-faint: #857f75;
-  --color-visited: #5b9df9;
-  --color-wished: #8fb7c9;
-  --color-notice: #e8c27a;
+  --color-panel: #1a1b21;
+  --color-raised: #282a33;
+  --color-line: #3b3e4a;
+  --color-paper: #f6f7fb;
+  --color-muted: #b9bcc9;
+  --color-faint: #999cab;
 
-  --font-serif: "Newsreader", Georgia, serif;
-  --font-sans: "Hanken Grotesk Variable", system-ui, sans-serif;
+  /* What something is about always has the same colour. The second one of each is its lower edge, which lies in the shade. */
+  --color-visited: #3d8bff;
+  --color-visited-edge: #1d58b8;
+  --color-wished: #ffc53d;
+  --color-wished-edge: #c4870f;
+  --color-planned: #ff8160;
+  --color-planned-edge: #c4502f;
+  --color-go: #63d154;
+  --color-go-edge: #37922c;
+  --color-level: #a183ff;
+  --color-level-edge: #6a45d6;
+  --color-notice: #ffd873;
+
+  --font-display: "Paytone One", "Nunito", system-ui, sans-serif;
+  --font-sans: "Nunito", system-ui, sans-serif;
 }
 
 /* A phone held sideways: too short for a sheet below the globe, so the list stands beside it. */
@@ -27,14 +37,16 @@
 }
 
 /* As good as no height at all, such as when the page is magnified four times for someone who sees little. */
-@custom-variant squat (@media (height < 15rem));
+@custom-variant squat (@media (height < 20rem));
 
 @layer base {
   html {
     background: var(--color-ink);
     color: var(--color-paper);
     color-scheme: dark;
+    font-weight: 600;
     scrollbar-color: var(--color-line) transparent;
+    scrollbar-width: thin;
     -webkit-font-smoothing: antialiased;
   }
 
@@ -43,13 +55,86 @@
     color: var(--color-ink);
   }
 
+  :focus-visible {
+    outline: 3px solid var(--color-paper);
+    outline-offset: 2px;
+  }
+
   .maplibregl-canvas:focus-visible {
     outline: none;
   }
 
   main:has(.maplibregl-canvas:focus-visible) .globe-space {
-    outline: 2px solid var(--color-paper);
-    outline-offset: -4px;
+    outline: 3px solid var(--color-paper);
+    outline-offset: -8px;
+    border-radius: 1.25rem;
+  }
+}
+
+/* The letters of everything that is not a text. They have only one weight. */
+@utility display {
+  font-family: var(--font-display);
+  font-weight: 400;
+}
+
+/*
+ * A window of the game. Its colour has to be a picture of that colour: on a computer without graphics hardware, Chrome
+ * shows the wrong part of the globe as soon as a plain colour covers its whole width.
+ */
+@utility window {
+  background-image: linear-gradient(var(--color-panel), var(--color-panel));
+  border: 2px solid var(--color-line);
+  border-radius: 1.25rem;
+  box-shadow: 0 4px 0 var(--color-line);
+
+  /* Here the colours that someone has chosen for their whole system count. */
+  @media (forced-colors: active) {
+    background: Canvas;
+  }
+}
+
+/* The window that holds the list or a panel. On a phone it rises from the bottom edge, unless that is held sideways. */
+@utility sheet {
+  @apply window;
+
+  @media (width < 64rem) and (height >= 32rem), (width < 64rem) and (orientation: portrait) {
+    border-width: 2px 0 0;
+    border-radius: 1.5rem 1.5rem 0 0;
+    box-shadow: none;
+  }
+}
+
+/* The top of a panel, in the colour `--face`. It has to be a picture of that colour for the same reason. */
+@utility band {
+  background-image: linear-gradient(var(--face), var(--face));
+}
+
+/* A key that goes down when it is pressed. `--face` and `--edge` are its colours. */
+@utility key {
+  background: var(--face, var(--color-raised));
+  /* Can only be seen in the colours that someone has chosen for their whole system. */
+  border: 2px solid transparent;
+  background-clip: border-box;
+  border-radius: 0.875rem;
+  box-shadow: 0 var(--depth, 3px) 0 var(--edge, #14151a);
+  cursor: pointer;
+  transition:
+    translate 80ms,
+    box-shadow 80ms,
+    background-color 150ms,
+    filter 150ms;
+
+  &:hover {
+    filter: brightness(1.12);
+  }
+
+  &:active:not([aria-disabled="true"]) {
+    translate: 0 var(--depth, 3px);
+    box-shadow: 0 0 0 var(--edge, #14151a);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
   }
 }
 
@@ -65,24 +150,61 @@
   }
 }
 
-/* Softens the bottom edge of a scrolling list, to hint that it continues. The padding keeps the last row clear of it. */
-@utility fade-end {
-  --fade: min(2.5rem, 12dvh);
-  padding-bottom: var(--fade);
-  scroll-padding-bottom: var(--fade);
-  mask-image: linear-gradient(to top, transparent, black var(--fade));
+/* Softens both edges of a scrolling list, to hint that it continues. The padding keeps the first and the last row clear. */
+@utility fade-ends {
+  --above: 0.75rem;
+  --below: min(1.25rem, 10dvh);
+  padding-block: var(--above) var(--below);
+  scroll-padding-block: var(--above) var(--below);
+  mask-image: linear-gradient(transparent, black var(--above), black calc(100% - var(--below)), transparent);
 }
 
-/*
- * Black, for whatever covers the globe. It has to be a picture of black: on a computer without graphics hardware, Chrome
- * shows the wrong part of the globe as soon as a plain colour covers its whole width.
- */
-@utility above-globe {
-  background-image: linear-gradient(var(--color-ink), var(--color-ink));
+/* A reward drops in, a little too far, and settles. */
+@utility drop-in {
+  animation: drop-in 450ms cubic-bezier(0.2, 1.4, 0.4, 1) both;
 
-  /* Here the colours that someone has chosen for their whole system count. */
-  @media (forced-colors: active) {
-    background: Canvas;
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}
+
+@keyframes drop-in {
+  from {
+    translate: 0 -2.5rem;
+    scale: 0.7;
+    opacity: 0;
+  }
+}
+
+/* A piece of confetti flies to `--x` and `--y`, and then falls. */
+@utility confetti {
+  animation: confetti 1500ms cubic-bezier(0.15, 0.7, 0.35, 1) var(--wait, 0ms) both;
+
+  @media (prefers-reduced-motion: reduce) {
+    display: none;
+  }
+}
+
+@keyframes confetti {
+  0% {
+    translate: 0 0;
+    rotate: 0deg;
+    scale: 0;
+  }
+
+  15% {
+    scale: 1;
+  }
+
+  60% {
+    translate: var(--x) var(--y);
+    opacity: 1;
+  }
+
+  100% {
+    translate: calc(var(--x) * 1.08) calc(var(--y) + 7rem);
+    rotate: var(--turn);
+    opacity: 0;
   }
 }
 
@@ -92,15 +214,15 @@
  */
 @utility atlas-layout {
   display: grid;
-  grid-template: "header" auto "space" minmax(0, 1fr) "sheet" fit-content(46dvh) / minmax(0, 1fr);
+  grid-template: "header" auto "space" minmax(0, 1fr) "sheet" fit-content(48dvh) / minmax(0, 1fr);
 
   @variant sideways {
-    grid-template: "header space" auto "sheet space" minmax(0, 1fr) / 19rem minmax(0, 1fr);
+    grid-template: "header space" auto "sheet space" minmax(0, 1fr) / 20rem minmax(0, 1fr);
   }
 
   @media (width >= 64rem) {
     grid-template:
       "header space panel" auto
-      "sheet space panel" minmax(0, 1fr) / clamp(20rem, 29.5vw, 26.5rem) minmax(0, 1fr) auto;
+      "sheet space panel" minmax(0, 1fr) / clamp(20.5rem, 28vw, 25rem) minmax(0, 1fr) auto;
   }
 }

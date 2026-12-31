@@ -3,9 +3,9 @@ import { yearOf } from "@/domain/dates";
 import type { TripId } from "@/domain/ids";
 import { inOrder, type NameOf, type Trip } from "@/domain/trip";
 import { useAtlas } from "./atlas-store";
+import { Button } from "./button";
 import { RouteMark } from "./route-mark";
-import { moveBetweenRows, ROW, rowId } from "./rows";
-import { TextButton } from "./text-button";
+import { moveBetweenRows, ROW, ROWS, rowId } from "./rows";
 
 type Props = {
   trips: Trip[];
@@ -33,31 +33,31 @@ export function TripIndex({ trips, nameOf, selectedId, onLeave }: Props) {
   return (
     <>
       {(storage === "saved" || storage === "temporary") && (
-        <div className="border-line border-b px-5 lg:px-3">
-          <TextButton onClick={startTrip} className="text-paper lg:min-h-11">
+        <div className="grid px-3 pb-3">
+          <Button icon="plus" isMain onClick={startTrip} className="lg:min-h-11">
             New trip
-          </TextButton>
+          </Button>
         </div>
       )}
       {/* Always present, because screen readers announce a change to a region but not the arrival of a new one. */}
       <div role="status">
         {deletedTrip && (
-          <p className="flex items-center gap-4 border-line border-b px-5 py-1 text-[0.8125rem] text-muted lg:px-3">
+          <p className="flex items-center gap-4 px-3 pb-3 text-[0.8125rem] text-muted">
             <span className="wrap-anywhere">“{deletedTrip.name}” deleted</span>
-            <TextButton
+            <Button
               // In place of its row, so that the focus finds it.
               id={rowId(deletedTrip.id)}
+              icon="undo"
               onClick={restoreTrip}
-              className="text-paper underline underline-offset-4"
             >
               Undo
-            </TextButton>
+            </Button>
           </p>
         )}
       </div>
-      <ul ref={list} onKeyDown={(event) => moveBetweenRows(event, onLeave)}>
+      <ul ref={list} onKeyDown={(event) => moveBetweenRows(event, onLeave)} className={ROWS}>
         {sorted.map((trip) => (
-          <li key={trip.id} className="border-line border-b">
+          <li key={trip.id}>
             <button
               type="button"
               id={rowId(trip.id)}
@@ -68,12 +68,12 @@ export function TripIndex({ trips, nameOf, selectedId, onLeave }: Props) {
               className={`${ROW} grid-cols-[auto_minmax(min(7rem,50%),1fr)_auto]`}
             >
               <RouteMark isPlanned={trip.status === "planned"} />
-              <span className="wrap-anywhere min-w-0 font-serif text-[1.1875rem] leading-snug">{trip.name}</span>
-              <span className="text-right text-[0.8125rem] text-muted tabular-nums leading-4">
+              <span className="display wrap-anywhere min-w-0 text-[1.0625rem] leading-tight">{trip.name}</span>
+              <span className="text-right text-[0.8125rem] text-muted tabular-nums leading-tight">
                 {trip.status === "planned" ? "Planned" : "Completed"}
                 {trip.start && ` ${yearOf(trip.end ?? trip.start)}`}
               </span>
-              <span className="wrap-anywhere col-span-2 col-start-2 text-pretty text-[0.8125rem] text-faint leading-5">
+              <span className="wrap-anywhere col-span-2 col-start-2 text-pretty text-[0.8125rem] text-faint leading-snug">
                 {trip.stops.map(({ cityId }) => nameOf(cityId) ?? "Unknown place").join(", ") || "No stops yet"}
               </span>
             </button>
@@ -81,7 +81,7 @@ export function TripIndex({ trips, nameOf, selectedId, onLeave }: Props) {
         ))}
       </ul>
       {trips.length === 0 && (
-        <p className="px-5 py-3 text-[0.9375rem] text-muted leading-relaxed lg:px-3">
+        <p className="px-4 py-2 text-[0.9375rem] text-muted leading-relaxed">
           No trips yet. A trip joins cities in the order in which you go there.
         </p>
       )}

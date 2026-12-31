@@ -2,8 +2,9 @@ import { type KeyboardEvent, useId } from "react";
 import { formatDateRange } from "@/domain/dates";
 import { findStop, type Trip } from "@/domain/trip";
 import { isBlank, type Visit } from "@/domain/visit";
+import { Button } from "./button";
+import { Stars } from "./stars";
 import { useStay } from "./stay-fields";
-import { TextButton } from "./text-button";
 import { TripLine } from "./trip-line";
 import { VisitFields } from "./visit-fields";
 
@@ -39,27 +40,33 @@ export function VisitEntry({ visit, trips, isOpen, onOpen, onClose, onChange, on
     <li
       data-visit={visit.id}
       onKeyDown={onKeyDown}
-      className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-6 gap-y-2 border-line border-t py-4 @xl:data-[open=false]:grid-cols-[15rem_minmax(0,1fr)_auto] lg:py-5"
+      className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-3 rounded-2xl bg-raised p-3.5 shadow-[0_3px_0_#14151a] @xl:data-[open=false]:grid-cols-[15rem_minmax(0,1fr)_auto]"
       data-open={isOpen}
     >
-      <div id={id} className="text-muted text-sm leading-relaxed">
-        {visit.start && <p>{formatDateRange(visit.start, visit.end)}</p>}
+      <div id={id} className="grid content-start gap-1 text-muted text-sm leading-snug">
+        {visit.start && <p className="font-extrabold text-paper">{formatDateRange(visit.start, visit.end)}</p>}
         {/* If the trip has dates, it says as much as is known. */}
         {!visit.start && !(isOnTrip && stop.trip.start) && <p>Date not recorded</p>}
-        {!isOpen && visit.rating !== null && <p>Rated {visit.rating} out of 5</p>}
+        {!isOpen && visit.rating !== null && (
+          <p>
+            <Stars count={visit.rating} of={5} className="size-4.5" />
+            <span className="sr-only">Rated {visit.rating} out of 5</span>
+          </p>
+        )}
         {stop && <TripLine {...stop} isDated={!visit.start} />}
       </div>
       {onOpen && (
         // One and the same button for both, so that it keeps the focus.
-        <TextButton
+        <Button
           data-part="edit"
+          icon={isOpen ? "check" : "pencil"}
+          isMain={isOpen}
           aria-describedby={id}
           onClick={() => (isOpen ? stay.check() && onClose() : onOpen())}
-          // Larger than it looks, for a fingertip.
-          className="-mx-3 -my-3 @xl:order-last self-start px-3 lg:-my-2"
+          className={`@xl:order-last self-start [--depth:2px] ${isOpen ? "" : "[--face:var(--color-line)]"}`}
         >
           {isOpen ? "Done" : "Edit"}
-        </TextButton>
+        </Button>
       )}
       {isOpen ? (
         // Whoever has made the trip was there, whether or not they have more to say about it.
@@ -71,7 +78,7 @@ export function VisitEntry({ visit, trips, isOpen, onOpen, onClose, onChange, on
         />
       ) : (
         visit.note && (
-          <p className="wrap-anywhere col-span-2 @xl:col-span-1 max-w-2xl whitespace-pre-line text-pretty font-serif text-lg leading-normal lg:text-xl">
+          <p className="wrap-anywhere col-span-2 @xl:col-span-1 max-w-2xl whitespace-pre-line text-pretty leading-relaxed">
             {visit.note}
           </p>
         )

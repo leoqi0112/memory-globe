@@ -1,12 +1,16 @@
 /** A piece of a trip's line as the globe draws it: whole for a trip that was made, dashed for one to come. */
-export function RouteMark({ isPlanned }: { isPlanned: boolean }) {
+export function RouteMark({ isPlanned, className = "w-7" }: { isPlanned: boolean; className?: string }) {
+  const colour = isPlanned ? "stroke-planned" : "stroke-visited";
   return (
-    <svg viewBox="0 0 24 10" className="h-2.5 w-6 shrink-0 fill-none" strokeWidth="1.5" aria-hidden="true">
+    <svg viewBox="0 0 28 18" className={`shrink-0 fill-none ${className}`} strokeLinecap="round" aria-hidden="true">
       <path
-        d="M1 8.5Q12 .5 23 8.5"
-        strokeDasharray={isPlanned ? "3.5 2.6" : undefined}
-        className={isPlanned ? "stroke-wished" : "stroke-visited"}
+        d="M4 13Q14-1 24 13"
+        strokeWidth="3.25"
+        strokeDasharray={isPlanned ? "3.6 5.6" : undefined}
+        className={colour}
       />
+      <circle cx="4" cy="13.5" r="2.75" strokeWidth="2.5" className={`fill-paper ${colour}`} />
+      <circle cx="24" cy="13.5" r="2.75" strokeWidth="2.5" className={`fill-paper ${colour}`} />
     </svg>
   );
 }

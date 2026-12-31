@@ -2,17 +2,20 @@ import { describe, expect, it } from "vitest";
 import { CURATED_CITIES } from "@/data/cities";
 import type { Stop } from "@/domain/trip";
 import { type Leg, pointOn, routesOf } from "@/features/globe/routes";
-import { type Place, SIGHT, vectorOf } from "@/features/globe/sphere";
+import { type Place, SIGHT, type Vector, vectorOf } from "@/features/globe/sphere";
 import {
   cameraHeight,
   distanceTo,
   facesCamera,
+  inPicture,
   locate,
+  matrixOf,
   outlineOf,
   radiusForOutline,
   radiusForZoom,
   radiusToFit,
-  shadeAt,
+  slabOf,
+  treeOf,
   zoomForRadius,
 } from "@/features/globe/view";
 import { aTrip } from "./records";
@@ -142,14 +145,74 @@ describe("the largest globe with all of some places in the picture", () => {
   });
 });
 
-describe("the shade at the edges of the free space", () => {
-  it("fades beside the list and below the title, and is total outside", () => {
-    const beside = { width: 1440, height: 900, top: 0, right: 432, bottom: 0, left: 425 };
-    const shades = (...across: number[]) => across.map((x) => shadeAt({ x, y: 450 }, beside));
-    expect(shades(424, 425, 465, 505, 1008, 1009)).toEqual([1, 1, 0.5, 0, 0, 1]);
-    // Nothing lies above the globe there.
-    expect(shadeAt({ x: 700, y: 0 }, beside)).toBe(0);
-    const below = { width: 390, height: 844, top: 87, right: 0, bottom: 387, left: 0 };
-    expect([86, 87, 107, 127, 457, 458].map((y) => shadeAt({ x: 0, y }, below))).toEqual([1, 1, 0.5, 0, 0, 1]);
+describe("the camera for the trees and mountains", () => {
+  const window = { width: 1440, height: 900 };
+  const through = (matrix: number[], [x, y, z]: Vector) => {
+    const [across, up, depth, away] = [0, 1, 2, 3].map((row) =>
+      [x, y, z, 1].reduce((sum, value, i) => sum + value * (matrix[4 * i + row] ?? 0), 0),
+    ) as [number, number, number, number];
+    return { x: ((across / away + 1) / 2) * 1440, y: ((1 - up / away) / 2) * 900, depth: depth / away };
+  };
+
+  it("sees everything where the marks and the routes are, however high it is and however large the globe", () => {
+    for (const size of [165, 544, 1080, 3000]) {
+      const view = viewOf({ lng: 31.24, lat: 30.04 }, size);
+      const matrix = matrixOf(view, window);
+      for (const [lng, lat, high] of [
+        [31.24, 30.04, 1],
+        [40, 20, 1],
+        [28, 41, 1.05],
+        [10, 25, 1.2],
+      ] as const) {
+        const point = vectorOf({ lng, lat }).map((part) => part * high) as Vector;
+        const [seen, expected] = [through(matrix, point), locate(point, view) ?? { x: 0, y: 0 }];
+        expect(seen.x).toBeCloseTo(expected.x, 3);
+        expect(seen.y).toBeCloseTo(expected.y, 3);
+      }
+    }
+  });
+
+  it("knows what is in front of what, from the highest cloud to the edge of the globe", () => {
+    for (const size of [165, 544, 3000]) {
+      const view = viewOf({ lng: 0, lat: 0 }, size);
+      const horizon = (Math.acos(1 / (1 + view.height)) * 180) / Math.PI;
+      const points = [1.12, 1, 0.98].map((high): Vector => [0, 0, high]);
+      const depths = [...points, vectorOf({ lng: horizon, lat: 0 })].map((point) =>
+        through(matrixOf(view, window), point),
+      );
+      const order = depths.map(({ depth }) => depth);
+      expect(order).toEqual(order.toSorted((a, b) => a - b));
+      expect(Math.min(...order)).toBeGreaterThan(-1);
+      expect(Math.max(...order)).toBeLessThan(1);
+    }
+  });
+
+  it("knows which way is right, up and towards us", () => {
+    const camera = vectorOf({ lng: 90, lat: 0 });
+    const directions = (
+      [
+        [1, 0, 0],
+        [0, 1, 0],
+        [0, 0, 1],
+      ] as Vector[]
+    ).map((way) => inPicture(camera, way));
+    const [right, up, near] = directions.map((way) => way.map((part) => Math.round(part * 1e6) / 1e6 + 0));
+    expect([right, up, near]).toEqual([
+      [0, 0, -1],
+      [0, 1, 0],
+      [1, 0, 0],
+    ]);
+  });
+});
+
+describe("how high the land and the trees are", () => {
+  it("is less on the globe from close by, and yet more in the picture", () => {
+    const sizes = [165, 200, 400, 544, 1080, 2000, 3000];
+    for (const highOf of [slabOf, treeOf]) {
+      const onGlobe = sizes.map(highOf);
+      expect(onGlobe).toEqual(onGlobe.toSorted((a, b) => b - a));
+      const inPixels = sizes.map((size) => size * highOf(size));
+      expect(inPixels).toEqual(inPixels.toSorted((a, b) => a - b));
+    }
   });
 });

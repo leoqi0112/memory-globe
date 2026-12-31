@@ -1,25 +1,26 @@
 import type { Filter } from "@/domain/atlas";
 import { MarkButton } from "./mark-button";
 
-const FILTERS: { filter: Filter; label: string }[] = [
-  { filter: "visited", label: "Visited" },
-  { filter: "wishlist", label: "Wishlist" },
-  { filter: "planned", label: "Planned" },
-];
+const FILTERS = [
+  { filter: "visited", mark: "visited", label: "Visited" },
+  { filter: "wishlist", mark: "wished", label: "Wishlist" },
+  { filter: "planned", mark: "planned", label: "Planned" },
+] as const;
 
 type Props = { filter: Filter | null; onFilter: (filter: Filter | null) => void };
 
-/** Narrows the list and the globe down to one kind of city. The marks explain those in the list and on the globe. */
+/** Narrows the list and the globe down to one kind of city. The tokens explain those in the list and on the globe. */
 export function FilterBar({ filter: chosen, onFilter }: Props) {
   return (
-    <fieldset className="flex min-w-0 shrink-0 flex-wrap border-line border-b px-2 lg:px-0 [@media(height<20rem)]:hidden">
+    <fieldset className="flex min-w-0 shrink-0 flex-wrap gap-2 @max-[22.5rem]:gap-1.5 px-3 pt-3">
       <legend className="sr-only">Show only</legend>
-      {FILTERS.map(({ filter, label }) => (
+      {FILTERS.map(({ filter, mark, label }) => (
         <MarkButton
           key={filter}
-          mark={{ visited: filter === "visited", wished: filter === "wishlist", planned: filter === "planned" }}
+          mark={mark}
           isPressed={filter === chosen}
           onClick={() => onFilter(filter === chosen ? null : filter)}
+          className="h-10 gap-1.5 @max-[22.5rem]:gap-1 px-2 @max-[22.5rem]:px-0.5 @max-[22.5rem]:text-[0.8125rem] lg:h-9"
         >
           {label}
         </MarkButton>

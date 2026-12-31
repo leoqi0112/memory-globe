@@ -35,7 +35,7 @@ describe("the side of a name on a globe at rest", () => {
   /** The sides on which these names stand, the most important name first. */
   const sides = (names: CityId[], lines: Leg[], view: Viewpoint, frame = FRAME) => {
     const found = sidesAtRest(names.map(labelOf), squaresUnder(lines, view, frame), view, frame);
-    return names.map((id) => found.get(id));
+    return names.map((id) => found.get(id)?.side);
   };
 
   it("is the right one, as long as nothing is in the way", () => {
@@ -57,18 +57,19 @@ describe("the side of a name on a globe at rest", () => {
     expect(sides([PARIS], [], atPanel, OPEN)).toEqual(["right"]);
   });
 
-  it("is in a little shade rather than on a line, but not in the deep shade beside the list", () => {
-    // Tokyo is close to the list there, and its line leads away to the right.
+  it("is away from the lines, but never under the list", () => {
+    // The list ends right beside Tokyo there, and its line leads away to the right.
     const pacific = viewOf(middleOf(PACIFIC.map(cityOf)).middle, radiusForOutline(262, 900));
-    expect(sides([TOKYO], [], pacific)).toEqual(["right"]);
-    expect(sides([TOKYO], legsThrough(...PACIFIC), pacific)).toEqual(["below"]);
+    const beside = { ...FRAME, left: 460 };
+    expect(sides([TOKYO], [], pacific, beside)).toEqual(["right"]);
+    expect(sides([TOKYO], legsThrough(...PACIFIC), pacific, beside)).toEqual(["below"]);
     const atList = viewOf({ lng: 13.4, lat: 48.86 }, 1500);
-    expect(sides([PARIS], legs, atList)).toEqual(["below"]);
+    expect(sides([PARIS], legs, atList, { ...FRAME, left: 480 })).toEqual(["below"]);
     expect(sides([PARIS], legs, atList, OPEN)).toEqual(["left"]);
   });
 
-  it("leaves room for the other dots, and for the names that matter more", () => {
-    // On the right of London lies the dot of Paris.
+  it("leaves room for the other tokens, and for the names that matter more", () => {
+    // On the right of London lies the token of Paris.
     expect(sides([LONDON, PARIS], [], small)).toEqual(["left", "right"]);
     // One right above the other, so close that only one of the names fits on the right.
     const labelAt = (id: CityId, lat: number): Label => ({
@@ -76,28 +77,34 @@ describe("the side of a name on a globe at rest", () => {
       city: { ...cityOf(PARIS), id, lng: 14, lat },
     });
     const [above, below] = [labelAt("Q1", 42.9), labelAt("Q2", 42)];
-    const found = (labels: Label[]) => Object.fromEntries(sidesAtRest(labels, new Set(), europe, FRAME));
-    expect(found([above, below])).toEqual({ Q1: "right", Q2: "left" });
-    expect(found([below, above])).toEqual({ Q1: "left", Q2: "right" });
+    const found = (...labels: Label[]) => {
+      const sides = sidesAtRest(labels, new Set(), europe, FRAME);
+      return labels.map(({ city }) => sides.get(city.id)?.side);
+    };
+    expect(found(above, below)).toEqual(["right", "left"]);
+    expect(found(below, above)).toEqual(["right", "left"]);
   });
 
-  it("leaves room for a name that is cut off too, because it is there nevertheless", () => {
+  it("keeps no room for a name that a window would cover in part, because nobody gets to see it", () => {
     const labelAt = (id: CityId, lng: number, lat: number, length: number): Label => ({
       ...{ city: { ...cityOf(PARIS), id, lng, lat }, length, isChosen: false },
     });
-    // Below its dot, the least of it is lost. The other dot is a little above that name.
-    const [long, near] = [labelAt("Q1", 14, 42, 600), labelAt("Q2", 18, 41.85, 40)];
-    const found = (labels: Label[]) => Object.fromEntries(sidesAtRest(labels, new Set(), europe, FRAME));
-    expect(found([near])).toEqual({ Q2: "right" });
-    expect(found([long, near])).toEqual({ Q1: "below", Q2: "above" });
+    const [long, near] = [labelAt("Q1", 14, 42, 600), labelAt("Q2", 14, 41.2, 40)];
+    const found = sidesAtRest([long, near], new Set(), europe, FRAME);
+    expect(found.get("Q1")?.isWhole).toBe(false);
+    expect(found.get("Q2")).toEqual({ side: "right", isWhole: true });
+    // Without the windows it is there, and the other one has to give way.
+    const open = sidesAtRest([long, near], new Set(), europe, OPEN);
+    expect(open.get("Q1")).toEqual({ side: "right", isWhole: true });
+    expect(open.get("Q2")).toEqual({ side: "left", isWhole: true });
   });
 
   it("is of no concern to the others when a name fits nowhere", () => {
     const [long, short] = [{ ...labelOf(PARIS), length: 2000 }, labelOf(ISTANBUL)];
-    expect(sidesAtRest([long, short], new Set(), europe, FRAME).get(ISTANBUL)).toBe("right");
+    expect(sidesAtRest([long, short], new Set(), europe, FRAME).get(ISTANBUL)?.side).toBe("right");
   });
 
-  it("is nowhere behind the globe, or for a dot without a name", () => {
+  it("is nowhere behind the globe, or for a token without a name", () => {
     expect(sides([PARIS], [], viewOf({ lng: 180, lat: -48 }, 400))).toEqual([undefined]);
     expect(sidesAtRest([{ ...labelOf(PARIS), length: 0 }], new Set(), europe, FRAME).size).toBe(0);
   });

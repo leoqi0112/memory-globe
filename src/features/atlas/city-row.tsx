@@ -12,11 +12,11 @@ export function CityRow({ entry, ...button }: Props) {
   return (
     <button {...button} type="button" className={`${ROW} grid-cols-[auto_minmax(min(7rem,50%),1fr)_auto]`}>
       <StatusMark visited={visits.length > 0} wished={wished} planned={planned} />
-      <span className="flex min-w-0 flex-wrap items-baseline gap-x-2.5">
-        <span className="wrap-anywhere font-serif text-[1.1875rem] leading-snug">{city.name}</span>
-        <span className="text-[0.8125rem] text-faint leading-4">{formatPlace(city)}</span>
+      <span className="min-w-0">
+        <span className="display wrap-anywhere block text-[1.0625rem] leading-tight">{city.name}</span>{" "}
+        <span className="block text-[0.8125rem] text-faint leading-tight">{formatPlace(city)}</span>
       </span>
-      <span className="flex flex-wrap justify-end gap-x-3 text-right text-[0.8125rem] text-muted tabular-nums leading-4">
+      <span className="grid justify-items-end whitespace-nowrap text-[0.8125rem] text-muted tabular-nums leading-snug">
         {wished && <span>Wishlist</span>}
         {planned && <span>{plannedYear === null ? "Planned" : `Planned ${plannedYear}`}</span>}
         {visits.length > 0 && <span>{latestYear === null ? "Visited" : `Visited ${latestYear}`}</span>}

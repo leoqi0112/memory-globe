@@ -4,7 +4,7 @@ import type { Page } from "@playwright/test";
 import { card, choose, expect, openByName, refuseToSave, rowOf, rowsOf, stored, test, withDatabase } from "./fixtures";
 import { countDrawings } from "./on-globe";
 
-const summary = "7 visited, 4 on the wishlist, all invented samples";
+const summary = "7 visited, 4 on the wishlist, all samples";
 
 async function openAtlas(page: Page) {
   await page.goto("./");
@@ -19,7 +19,7 @@ const from = (page: Page, name: string) => card(page).getByRole("group", { name:
 const until = (page: Page, name: string) => card(page).getByRole("group", { name: "Until" }).getByLabel(name);
 const note = (page: Page) => card(page).getByLabel("Note");
 const rate = (page: Page, rating: string) =>
-  card(page).getByRole("group", { name: "Rating" }).getByText(rating, { exact: true }).click();
+  card(page).getByRole("group", { name: "Rating" }).locator("label", { hasText: rating }).click();
 
 /** What the list says about a city. On a phone, an open city hides it. */
 const expectRow = (page: Page, text: string) =>
@@ -50,7 +50,7 @@ test("marks a city as visited, and asks for no more than that", async ({ page })
   await visited(page).click();
   await expect(visited(page)).toHaveAttribute("aria-pressed", "true");
   await expect(visited(page)).toBeFocused();
-  await expect(page.getByText("8 visited, 4 on the wishlist, including sample travels")).toBeVisible();
+  await expect(page.getByText("8 visited, 4 on the wishlist, some samples")).toBeVisible();
 
   await page.reload();
   await expectRow(page, "Mumbai India Visited");
@@ -253,11 +253,11 @@ test("deletes a visit, and brings it back", async ({ page }) => {
 test("knows that whoever has made a trip was in each of its cities", async ({ page }) => {
   await openAtlas(page);
   await choose(page, "Istanbul");
-  await expect(card(page).getByText("London to Cairo, stop 3 of 4")).toBeVisible();
+  await expect(card(page).getByText("Stop 3 of 4 on London to Cairo")).toBeVisible();
   // Without the note, it is still a stop of the trip, and that says when it was.
   await button(page, "Edit").click();
   await button(page, "Delete visit").click();
-  await expect(card(page).getByText(/^London to Cairo, stop 3 of 4, 4\s–\s21 October 2024$/)).toBeVisible();
+  await expect(card(page).getByText(/^Stop 3 of 4 on London to Cairo\s*4\s–\s21 October 2024$/)).toBeVisible();
   await expectRow(page, "Istanbul Türkiye Visited 2024");
   await expect.poll(() => visitTo(page, "Q406")).toEqual([]);
 
@@ -324,7 +324,7 @@ test("moves neither the globe nor a button when something is added", async ({ pa
 const restingPlace = (page: Page) =>
   card(page).evaluate((element) => {
     const { width } = element.getBoundingClientRect();
-    return innerWidth - width;
+    return innerWidth - width - Number.parseFloat(getComputedStyle(element).marginRight);
   });
 
 test("draws the globe again only when something on it has changed", async ({ page }) => {
@@ -352,7 +352,7 @@ test("lets every city use the whole height of a phone", async ({ page, isMobile 
   await openByName(page, "Kyoto");
   const before = await rowsOf(page);
   await button(page, "Full height").tap();
-  await expect.poll(async () => (await card(page).boundingBox())?.y).toBe(96);
+  await expect.poll(async () => (await card(page).boundingBox())?.y).toBe(112);
   expect(await rowsOf(page)).toEqual(before);
   // iPhones zoom in on fields with smaller letters, and do not zoom out again.
   await visited(page).tap();
@@ -534,7 +534,7 @@ test("removes the samples, but nothing that someone has changed, and can bring t
   await (await endOfList(page)).getByRole("button", { name: "Remove the samples" }).click();
   await expect(page.getByText("1 visited, 0 on the wishlist", { exact: true })).toBeVisible();
   await end.getByRole("button", { name: "Undo" }).click();
-  await expect(page.getByText("7 visited, 4 on the wishlist, including sample travels")).toBeVisible();
+  await expect(page.getByText("7 visited, 4 on the wishlist, some samples")).toBeVisible();
 
   await end.getByRole("button", { name: "Remove the samples" }).click();
   await expect(end.getByRole("button", { name: "Remove the samples" })).toHaveCount(0);

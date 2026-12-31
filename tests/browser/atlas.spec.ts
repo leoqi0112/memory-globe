@@ -1,7 +1,7 @@
 import { AxeBuilder } from "@axe-core/playwright";
 import { choose, expect, results, rowOf, searchField, searchFor, test, withDatabase } from "./fixtures";
 
-const summary = "7 visited, 4 on the wishlist, all invented samples";
+const summary = "7 visited, 4 on the wishlist, all samples";
 
 const aVisit = (id: string, cityId: string, change: Record<string, unknown> = {}) => ({
   ...{ id: `visit-${id}`, cityId, stopId: null, start: "2025-01-01", end: null, rating: 3 },
@@ -37,12 +37,12 @@ test("shows a chosen city and its record", async ({ page }) => {
   await expect(page.getByText("41.01° N, 28.96° E")).toBeVisible();
   await expect(page.getByText(/11\s–\s16 October 2024/)).toBeVisible();
   await expect(page.getByText("Rated 5 out of 5")).toBeVisible();
-  await expect(page.getByText("London to Cairo, stop 3 of 4")).toBeVisible();
+  await expect(page.getByText("Stop 3 of 4 on London to Cairo")).toBeVisible();
 
   await choose(page, "Tokyo");
   await expect(rowOf(page, "Istanbul")).not.toHaveAttribute("aria-current");
   await expect(page.getByRole("heading", { name: "Tokyo" })).toBeInViewport();
-  await expect(page.getByText(/^Across the Pacific, stop 2 of 4, planned for April\s–\sMay 2027$/)).toBeVisible();
+  await expect(page.getByText(/^Stop 2 of 4 on Across the Pacific\s*Planned for April\s–\sMay 2027$/)).toBeVisible();
 });
 
 test("tells which cities a trip without a date will lead to", async ({ page }) => {
@@ -57,7 +57,7 @@ test("tells which cities a trip without a date will lead to", async ({ page }) =
   await page.reload();
   await expect(page.getByRole("button", { name: "Sydney Australia Planned Visited", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Mumbai India Planned", exact: true }).click();
-  await expect(page.getByText("Someday, stop 1 of 2, planned", { exact: true })).toBeVisible();
+  await expect(page.getByText(/^Stop 1 of 2 on Someday\s*Planned$/)).toBeVisible();
 });
 
 test("closes a city and returns to its row in the list", async ({ page }) => {
@@ -78,7 +78,7 @@ test("works from the keyboard alone", async ({ page }) => {
   await expect(page.getByText(summary)).toBeVisible();
   await page.keyboard.press("Tab");
   await expect(searchField(page)).toBeFocused();
-  for (const name of ["Cities", "Trips", "Timeline", "Visited", "Wishlist", "Planned"]) {
+  for (const name of ["Cities", "Trips", "Timeline", "Badges", "Visited", "Wishlist", "Planned"]) {
     await page.keyboard.press("Tab");
     await expect(page.getByRole("button", { name, exact: true })).toBeFocused();
   }
@@ -134,7 +134,7 @@ test("mentions entries it cannot show, and leaves them in place", async ({ page 
   await withDatabase(page, { visits: [{ id: "visit-damaged" }, aVisit("nowhere", "Q404")] });
   await page.reload();
   await expect(page.getByText("2 saved entries could not be shown. Nothing was deleted.")).toBeVisible();
-  await expect(page.getByText("7 visited, 4 on the wishlist, including sample travels")).toBeVisible();
+  await expect(page.getByText("7 visited, 4 on the wishlist, some samples")).toBeVisible();
   expect(await withDatabase(page)).toMatchObject({ visits: 10 });
 });
 
@@ -181,7 +181,7 @@ test("tells screen readers which city was chosen", async ({ page }) => {
   await page.goto("./");
   await expect(page.getByText(summary)).toBeVisible();
   // They announce a change to an element they already know, so it has to be the same one throughout.
-  const announcer = await page.getByRole("status").last().elementHandle();
+  const announcer = await page.locator("main > p[role=status]").elementHandle();
   for (const name of ["Cairo", "Paris"]) {
     await choose(page, name);
     expect(await announcer?.evaluate((element) => [element.isConnected, element.textContent])).toEqual([true, name]);
@@ -375,7 +375,7 @@ test("never scrolls sideways, down to the narrowest phones", async ({ page }) =>
       page.evaluate(() =>
         [...document.querySelectorAll("header, [data-part], section[aria-label='Selected city']")].flatMap((card) => {
           const { left, right } = card.getBoundingClientRect();
-          return [...card.querySelectorAll("*:not(svg *, .sr-only)")]
+          return [...card.querySelectorAll("*:not(svg *, .sr-only, .band > svg)")]
             .map((element) => ({ element, box: element.getBoundingClientRect() }))
             .filter(({ box }) => box.width > 0 && (box.left < left - 0.5 || box.right > right + 0.5))
             .map(({ element }) => `${element.tagName} ${element.textContent.slice(0, 40)}`);

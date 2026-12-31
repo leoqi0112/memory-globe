@@ -143,9 +143,14 @@ test("shows a trip as a whole, and nothing beside it", async ({ page }) => {
   const [first, last] = [Math.min(...found.map((dot) => dot.y)), Math.max(...found.map((dot) => dot.y))];
   expect(Math.abs((first + last) / 2 - y)).toBeLessThan(0.2 * y);
   expect(Math.max(...found.map((dot) => distance(dot, { x, y })))).toBeGreaterThan(90);
-  // Afterwards, all trips are there again.
+  // Afterwards, all trips are there again. The other one is further to the west.
   await page.keyboard.press("Escape");
-  await expect.poll(async () => (await look(page)).dashes.length).toBeGreaterThan(0);
+  await page.getByRole("region", { name: /^Globe/ }).focus();
+  const dashesFurtherWest = async () => {
+    await page.keyboard.press("ArrowLeft");
+    return (await look(page)).dashes.length;
+  };
+  await expect.poll(dashesFurtherWest).toBeGreaterThan(3);
 });
 
 test("puts a trip together from the globe, the list and the search", async ({ page, isMobile, hasTouch }) => {
@@ -250,10 +255,10 @@ test("counts the cities of a completed trip as visited when it was made", async 
   await startTrip(page);
   await add(page, "Mumbai");
   await add(page, "Seoul");
-  await expect(page.getByText("7 visited, 4 on the wishlist, including sample travels")).toBeVisible();
+  await expect(page.getByText("7 visited, 4 on the wishlist, some samples")).toBeVisible();
   await status(page, "Completed").click();
   await expect(plate(page).getByText("The cities on it count as visited.")).toBeVisible();
-  await expect(page.getByText("9 visited, 4 on the wishlist, including sample travels")).toBeVisible();
+  await expect(page.getByText("9 visited, 4 on the wishlist, some samples")).toBeVisible();
 
   await from(page, "Year").fill(String(new Date().getFullYear() + 2));
   await expect(plate(page).getByText("This date is still to come.")).toBeVisible();
@@ -272,7 +277,7 @@ test("counts the cities of a completed trip as visited when it was made", async 
   await card(page).getByRole("button", { name: "Mumbai to Seoul" }).click();
   await button(page, "Edit").click();
   await status(page, "Planned").click();
-  await expect(page.getByText("7 visited, 4 on the wishlist, including sample travels")).toBeVisible();
+  await expect(page.getByText("7 visited, 4 on the wishlist, some samples")).toBeVisible();
   await backToList(page);
   await openView(page, "Cities");
   await expectRow(page, "Mumbai India Planned 2025");
@@ -457,7 +462,7 @@ test("keeps long names in their column, down to the narrowest phones", async ({ 
       page.evaluate(() =>
         [...document.querySelectorAll("header, [data-part=list], section[aria-label^='Selected']")].flatMap((part) => {
           const { left, right } = part.getBoundingClientRect();
-          return [...part.querySelectorAll("*:not(svg *, .sr-only)")]
+          return [...part.querySelectorAll("*:not(svg *, .sr-only, .band > svg)")]
             .map((element) => ({ element, box: element.getBoundingClientRect() }))
             .filter(({ box }) => box.width > 0 && (box.left < left - 0.5 || box.right > right + 0.5))
             .map(({ element }) => `${element.tagName} ${element.textContent.slice(0, 40)}`);

@@ -3,16 +3,23 @@ import { DOSSIERS } from "@/data/dossiers";
 import type { CityEntry } from "@/domain/atlas";
 import { formatCoordinates, formatPlace } from "@/domain/city";
 import type { Trip } from "@/domain/trip";
+import { Band } from "./band";
 import { CityLinks } from "./city-links";
 import { DossierSections } from "./dossier-sections";
 import { Journal } from "./journal";
 import { TripLine } from "./trip-line";
 
-type Props = { entry: CityEntry; trips: Trip[]; change: ComponentProps<typeof CityLinks>["change"] };
+type Props = {
+  entry: CityEntry;
+  trips: Trip[];
+  change: ComponentProps<typeof CityLinks>["change"];
+  /** How many points it would bring to go there. */
+  worth: number;
+};
 
 /** The selected city: what has been recorded about it, and what the app itself has to say. */
-export function CityPlate({ entry, trips, change }: Props) {
-  const { city, stops } = entry;
+export function CityPlate({ entry, trips, change, worth }: Props) {
+  const { city, stops, visits, wished, planned: isPlanned } = entry;
   const dossier = DOSSIERS.get(city.id);
   const place = formatPlace(city);
   const longestWord = Math.max(...city.name.split(/[\s-]/).map((word) => word.length));
@@ -20,29 +27,31 @@ export function CityPlate({ entry, trips, change }: Props) {
 
   return (
     <article className="@container">
-      {/* As large as the space allows, but small enough to keep the longest word of the name on one line. */}
-      <h2
-        style={{ "--longest": longestWord } as CSSProperties}
-        className="-ml-[0.04em] wrap-anywhere relative pr-8 text-balance font-light font-serif text-[clamp(1.5rem,min(15cqi,16dvh,(185cqi-4rem)/var(--longest)),8.25rem)] leading-[0.95] tracking-[-0.03em]"
+      <Band
+        colour={visits.length > 0 ? "visited" : wished ? "wished" : isPlanned ? "planned" : "none"}
+        icon={isPlanned && visits.length === 0 && !wished ? "plane" : "city"}
       >
-        {city.name}
-      </h2>
-      <p className="mt-3 flex flex-wrap gap-x-6 text-[0.9375rem] text-muted tabular-nums">
-        {place && <span>{place}</span>}
-        <span>{formatCoordinates(city)}</span>
-      </p>
+        {/* As large as the space allows, but small enough to keep the longest word of the name on one line. */}
+        <h2
+          style={{ "--longest": longestWord } as CSSProperties}
+          className="display wrap-anywhere pr-14 text-balance text-[clamp(1rem,min(12cqi,16dvh,(140cqi-8.4rem)/var(--longest)),3.25rem)] leading-[1.05]"
+        >
+          {city.name}
+        </h2>
+        <p className="mt-1.5 flex flex-wrap gap-x-4 font-bold text-sm tabular-nums">
+          {place && <span>{place}</span>}
+          <span>{formatCoordinates(city)}</span>
+        </p>
+      </Band>
 
-      {planned.map(({ trip, stop, position }) => (
-        <div key={stop.id} className="mt-3 text-[0.9375rem] text-muted">
-          <TripLine trip={trip} position={position} isDated />
-        </div>
-      ))}
-
-      <CityLinks city={city} michelin={dossier?.michelin} change={change} />
-
-      <Journal key={city.id} entry={entry} trips={trips} />
-
-      {dossier && <DossierSections city={city} dossier={dossier} />}
+      <div className="grid gap-4 p-4 lg:p-5">
+        {planned.map(({ trip, stop, position }) => (
+          <TripLine key={stop.id} trip={trip} position={position} isDated />
+        ))}
+        <Journal key={city.id} entry={entry} trips={trips} worth={worth} />
+        <CityLinks city={city} michelin={dossier?.michelin} change={change} />
+        {dossier && <DossierSections city={city} dossier={dossier} />}
+      </div>
     </article>
   );
 }
