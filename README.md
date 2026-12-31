@@ -3,10 +3,12 @@
 An atlas of where you have been and where you want to go, which plays like a game. It keeps everything in your own browser
 and sends nothing away.
 
-It begins with twelve cities and some sample travels on a cartoon Earth, and flies to the city you choose. A little plane
-draws the route of each trip: a whole line for one you have made, a dashed one for one you are planning. Each of the twelve
-cities comes with a few places to see, stay and eat, and with books, films and series that belong to it. The search finds
-more than 9,000 other places to add.
+It begins with twelve cities and some sample travels on a cartoon Earth, and flies to the city you choose. Each city stands
+there as a small 3D model: the Eiffel Tower for Paris, the Blue Mosque for Istanbul. A little plane draws the route of each
+trip: a whole line for one you have made, a dashed one for one you are planning. Each of the twelve cities comes with a few
+places to see, stay and eat, and with books, films and series that belong to it. The search finds more than 9,000 other
+places to add. About sixty more of them have a landmark of their own, and all others look like towns in their part of the
+world.
 
 ## Run it
 
@@ -90,17 +92,21 @@ BASE_URL=https://leoqi0112.github.io/memory-globe/ npm run test:browser   # test
 | `src/culture`        | `CultureSource`, the one interface that books, films and series come through.             |
 | `src/storage`        | `AtlasRepository`, the one interface the app saves through, its engines, and backups.     |
 | `src/features/atlas` | The screens and the state behind them.                                                    |
-| `src/features/globe` | The Earth and everything on it, the routes, and where the camera and the planes go.       |
+| `src/features/globe` | The Earth, all landmarks, the routes, and where the camera and the planes go.             |
 | `app`                | The page, its fonts, its colours and its layout.                                          |
-| `scripts`            | Make the map of the Earth and the list of places. Only needed to change these.            |
+| `scripts`            | Make the maps of the Earth and the list of places. Only needed to change these.           |
 
-The globe is a cartoon of the real Earth. Its coasts come from [Natural Earth](https://www.naturalearthdata.com), and have
-been made round. Mountains stand where [ETOPO 2022](https://www.ncei.noaa.gov/products/etopo-global-relief-model) by NOAA
-has them, and forests, grass, deserts and ice lie where
-[Blue Marble](https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/) by NASA Earth Observatory shows
-them. `scripts/pack-earth.mjs` has turned all of that into one small map and a list of everything that stands on it.
-[MapLibre](https://maplibre.org) moves the camera and draws the names. All of this is part of the app, so it needs neither
-a map service nor a key.
+The globe is a cartoon of the real Earth. Its coasts, lakes and rivers come from
+[Natural Earth](https://www.naturalearthdata.com), and have been made rounder. Mountains stand and the sea is deep where
+[ETOPO 2022](https://www.ncei.noaa.gov/products/etopo-global-relief-model) by NOAA has it so, and forests, grass, deserts and
+ice lie where [Blue Marble](https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/) by NASA Earth
+Observatory shows them. `scripts/pack-earth.mjs` has turned all of that into the small maps in `src/features/globe/earth`,
+together with the rivers and a list of everything that stands on the land. [MapLibre](https://maplibre.org) moves the camera
+and draws the names. All of this is part of the app, so it needs neither a map service nor a key.
+
+Mountains, trees, ships and landmarks have no files of their own. They are put together from boxes, domes and cones in
+`src/features/globe/mountains.ts`, `nature.ts` and `landmarks`. To give a city a landmark, write a function there that
+returns one, and name it under the city's id in `landmarks/index.ts`.
 
 The list of places is part of it too. It comes from Natural Earth and [Wikidata](https://www.wikidata.org), whose data
 anyone may use freely. The search puts those places first that the most languages of Wikipedia and Wikivoyage have a page

@@ -33,6 +33,7 @@ import { Rewards } from "./rewards";
 import { rowId } from "./rows";
 import { SearchField } from "./search-field";
 import { SearchResults } from "./search-results";
+import { TokenPaints } from "./status-mark";
 import { TripIndex } from "./trip-index";
 import { TripPlate } from "./trip-plate";
 import { UnsavedNotice } from "./unsaved-notice";
@@ -166,6 +167,7 @@ export function AtlasShell() {
       // Clipped rather than hidden, so that not even moving the focus can push the page out of place.
       className="atlas-layout relative isolate h-dvh overflow-clip"
     >
+      <TokenPaints />
       {/* One column on a wide screen. On a phone the score lies above the globe and the list below it. */}
       <div className="contents lg:flex lg:max-h-full lg:flex-col lg:gap-4 lg:self-start lg:p-4 lg:pb-5 lg:[grid-area:1/1/-1/2]">
         <header className="window m-2 mb-3 p-3 [grid-area:header] lg:m-0 lg:p-4 sideways:mr-2">

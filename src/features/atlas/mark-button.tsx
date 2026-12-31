@@ -9,10 +9,15 @@ const COLOURS: Record<Mark, string> = {
   planned: "aria-pressed:[--edge:var(--color-planned-edge)] aria-pressed:[--face:var(--color-planned)]",
 };
 
-type Props = Omit<ComponentProps<"button">, "type" | "aria-pressed"> & { mark: Mark; isPressed: boolean };
+type Props = Omit<ComponentProps<"button">, "type" | "aria-pressed"> & {
+  mark: Mark;
+  isPressed: boolean;
+  /** The size of the token */
+  size?: string;
+};
 
 /** One of a row of switches, each with the token that it stands for in the list and on the globe. */
-export function MarkButton({ mark, isPressed, className = "", children, ...button }: Props) {
+export function MarkButton({ mark, isPressed, size = "size-6", className = "", children, ...button }: Props) {
   return (
     <button
       {...button}
@@ -22,7 +27,7 @@ export function MarkButton({ mark, isPressed, className = "", children, ...butto
     >
       <StatusMark
         {...{ visited: mark === "visited", wished: mark === "wished", planned: mark === "planned" }}
-        className="size-5"
+        className={size}
       />
       {children}
     </button>

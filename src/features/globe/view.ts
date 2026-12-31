@@ -15,6 +15,8 @@ export type Viewpoint = {
   /** Where the camera is on a globe with a radius of one, and how high above it. */
   camera: Vector;
   height: number;
+  /** How high the part of the window is that nothing covers, in pixels. */
+  room: number;
 };
 
 const TILE_SIZE = 512;
@@ -126,9 +128,12 @@ export const LEAN = 0.85;
 export const SUN: Vector = [-0.55, 0.55, 0.63];
 
 /** How high the land lies above the sea, in radii of the globe. */
-export const slabOf = (size: number) => 0.0115 * (400 / size) ** 0.5;
+export const slabOf = (size: number) => 0.0115 * (400 / size) ** 0.6;
 /** How high a tree is. The closer it is seen, the smaller it is on the globe, and the larger in the picture. */
 export const treeOf = (size: number) => 0.0295 * (400 / size) ** 0.55;
+
+/** 0 while the whole globe can be seen, and 1 once it is so large that small things on it can be seen as well. */
+export const closeness = (size: number) => Math.min(Math.max((size - 560) / 340, 0), 1);
 
 /** A direction on the globe that leads to the right, up and towards us in the picture. */
 export function inPicture(camera: Vector, [right, up, near]: Vector): Vector {

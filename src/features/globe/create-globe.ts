@@ -3,17 +3,22 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import type { City } from "@/domain/city";
 import type { CityId, TripId } from "@/domain/ids";
 import type { Trip } from "@/domain/trip";
-import { earthLayer } from "./earth-layer";
-import { decodeEarth } from "./earth-map";
+import { type EarthLayer, earthLayer } from "./earth-layer";
+import { decode, type EarthFiles, loadTiles } from "./earth-map";
+import { grow, newGrowth, nudge, plant, type Shown } from "./growth";
+import { landmarkLayer } from "./landmark-layer";
+import { modelFor } from "./landmarks";
 import { mapStyle } from "./map-style";
 import { drawPicture, PIXEL_RATIO, type Token, tokenOf } from "./marks";
-import { FONT, type Label, LETTERS, sidesAtRest, sidesInPassing, squaresUnder } from "./names";
+import { FONT, type Label, LETTERS, sidesAtRest, sidesInPassing, sidesInSight, squaresUnder } from "./names";
 import { advance, isMoving, land, type Plane, planesFor, sightOf, takeOff, visit } from "./planes";
+import { riverLayer } from "./river-layer";
 import { routeLayer } from "./route-layer";
 import { besidePlane, type Leg, type Route, routesOf } from "./routes";
 import { sceneryLayer } from "./scenery-layer";
 import { flow, INTERVAL, newSea, paceOf } from "./sea";
 import { dot, middleOf, type Place, SIGHT, vectorOf } from "./sphere";
+import { boxesOf, clearingOf, lowered, standAt, standsFor, type Wanted } from "./stands";
 import {
   cameraHeight,
   distanceTo,
@@ -93,6 +98,10 @@ const HALF_WAY_ROUND = 20_015_000;
 const REACH = 22;
 /** The same for the line of a trip, which can lie close to others. */
 const LINE_REACH = 12;
+/** As close to a marker as this, it is meant, and not a landmark behind it. */
+const TOUCH = 13;
+/** How large the landmarks of earlier years are, while the timeline shows a later one. */
+const SMALL = 0.62;
 /** How much room there is around the cities of a trip, in pixels. A name needs more beside its token than above it. */
 const MARGIN = { x: 80, y: 44 };
 /** How many times as large as when it is seen whole the globe can be while the years go by. */
@@ -105,10 +114,22 @@ const STEPS: Record<string, [number, number]> = {
   ArrowDown: [0, 100],
 };
 
+/** Without it, the processor draws everything. Then the globe moves twice as smoothly if its edges are not smooth. */
+function hasGraphicsHardware() {
+  const gl = document.createElement("canvas").getContext("webgl2", { failIfMajorPerformanceCaveat: true });
+  if (!gl) return false;
+  // Not every browser says so by itself. Some keep the name to themselves until they are asked for it in this way.
+  const name = gl.getParameter(gl.RENDERER);
+  const info = name === "WebKit WebGL" ? gl.getExtension("WEBGL_debug_renderer_info") : null;
+  const fullName = String(info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : name);
+  gl.getExtension("WEBGL_lose_context")?.loseContext();
+  return !/swiftshader|llvmpipe|softpipe|software|basic render/i.test(fullName);
+}
+
 export function createGlobe(
   container: HTMLElement,
   firstFrame: Frame,
-  earth: Promise<Blob>,
+  earth: Promise<EarthFiles>,
   events: GlobeEvents,
 ): Globe {
   let frame = firstFrame;
@@ -157,7 +178,7 @@ export function createGlobe(
     attributionControl: false,
     // Sharp on the largest screens too. By default it draws no more than 4096 pixels across.
     maxCanvasSize: [8192, 8192],
-    canvasContextAttributes: { antialias: true },
+    canvasContextAttributes: { antialias: hasGraphicsHardware() },
     locale: { "Map.Title": "Globe. The arrow keys turn it, plus and minus zoom." },
   });
   map.touchZoomRotate.disableRotation();
@@ -172,7 +193,7 @@ export function createGlobe(
   }
 
   function wholeRadius() {
-    const free = Math.min(frame.width - frame.left - frame.right, frame.height - frame.top - frame.bottom);
+    const free = Math.min(frame.width - frame.left - frame.right, room());
     return radiusForOutline((Math.max(free, 160) * FILL) / 2, frame.height);
   }
 
@@ -188,7 +209,16 @@ export function createGlobe(
 
   /** Where the camera belongs. The whole globe has no longitude of its own, so it keeps the one it is seen from. */
   function centreFrom(lng: number): Place {
-    return middle ?? { lng, lat: START.lat };
+    if (!middle) return { lng, lat: START.lat };
+    if (!chosen) return middle;
+    // A little further north, if the landmark of the chosen city needs more room above it.
+    const size = radiusThere();
+    return onMap({ lng: middle.lng, lat: middle.lat + ((lowered(size, room()) / size) * 180) / Math.PI });
+  }
+
+  /** How high the free space is. */
+  function room() {
+    return frame.height - frame.top - frame.bottom;
   }
 
   /** The view of what is to be seen. */
@@ -208,6 +238,7 @@ export function createGlobe(
       radius: outlineOf(size, height),
       camera: vectorOf(centre),
       height: cameraHeight(size, height),
+      room: room(),
     };
   }
 
@@ -236,12 +267,9 @@ export function createGlobe(
   /** Large enough to see all of these cities at once, but never smaller than the whole globe. */
   function radiusFor(cities: City[], from: Place, isFar: boolean) {
     const half = (free: number, taken: number) => Math.max(free / 2 - taken, free / 4);
-    const room = {
-      x: half(frame.width - frame.left - frame.right, MARGIN.x),
-      y: half(frame.height - frame.top - frame.bottom, MARGIN.y),
-    };
+    const space = { x: half(frame.width - frame.left - frame.right, MARGIN.x), y: half(room(), MARGIN.y) };
     const largest = isFar ? LARGEST_WHILE_FAR * wholeRadius() : radiusNearby();
-    return Math.max(wholeRadius(), Math.min(radiusToFit(cities, from, room, frame.height), largest));
+    return Math.max(wholeRadius(), Math.min(radiusToFit(cities, from, space, frame.height), largest));
   }
 
   // ---- What is on it
@@ -270,6 +298,9 @@ export function createGlobe(
     // The view in which the camera stays, or will once it is there. While it turns or goes along with a plane, there is none.
     const goal = () => (turning || followed ? null : viewAt(centreFrom(map.getCenter().lng), radiusThere()));
     const rest = moved ? viewpoint() : goal();
+    const wanted = wantedOf(marked);
+    if (isReady) plant(growth, wanted, performance.now());
+    const landmarks = rest ? standsFor(wanted, rest).flatMap(boxesOf) : [];
     const labels = marked
       .map((mark) => {
         const name = named && !mark.isSmall ? [mark.numbers, mark.city.name].filter(Boolean).join(" ") : "";
@@ -277,24 +308,26 @@ export function createGlobe(
         return { ...mark, name, length: name ? lengthOf(name) : 0, isChosen, rank: isChosen ? 0 : rankOf(mark) };
       })
       .toSorted((a, b) => a.rank - b.rank);
-    const sides = rest && sidesAtRest(labels, squaresUnder(legs, rest, frame), rest, frame);
+    const sides = rest && sidesAtRest(labels, squaresUnder(legs, rest, frame), rest, frame, landmarks);
     /** For a city that comes by. Only the lines that lead to the city itself are sure to be in the same place then. */
     const inPassing = (label: Label) => {
       const view = viewAt(label.city, wholeRadius());
       const own = legs.filter(({ from, to }) => [from, to].includes(label.city.id));
-      return sidesInPassing(label, squaresUnder(own, view, frame), view);
+      return sidesInSight(sidesInPassing(label, squaresUnder(own, view, frame), view), label, viewpoint(), frame);
     };
     const features = labels.map((label) => {
       const { city, name, rank, isChosen, isSmall } = label;
       const token: Token = isSmall ? "past" : tokenOf(label);
       const at = sides?.get(city.id);
+      const passing = sides ? "" : inPassing(label);
+      // One that a window covers in part is left out, but it is there as soon as someone moves the globe.
+      const isWhole = sides ? at?.isWhole !== false || isTurned : passing !== "";
       return {
         type: "Feature" as const,
         properties: {
           ...{ id: city.id, token, rank, chosen: isChosen },
-          // One that a window covers in part is left out, but it is there as soon as someone moves the globe.
-          name: at?.isWhole === false && !isTurned ? "" : name,
-          sides: sides ? (at?.side ?? "right") : inPassing(label),
+          name: isWhole ? name : "",
+          sides: at?.side ?? (passing || "right"),
         },
         geometry: { type: "Point" as const, coordinates: [city.lng, city.lat] },
       };
@@ -306,6 +339,33 @@ export function createGlobe(
     drawn = next;
     void source.setData({ type: "FeatureCollection", features });
   }
+
+  // ---- The landmarks
+
+  const growth = newGrowth();
+  /** Those in the last picture. */
+  let landmarks: Shown[] = [];
+
+  const wantedOf = (marked: Mark[]): Wanted[] =>
+    marked.map((mark) => {
+      const isChosen = mark.city.id === chosen;
+      return {
+        ...{ city: mark.city, share: mark.isSmall && !isChosen ? SMALL : 1 },
+        ...{ chosen: isChosen ? 1 : 0, rank: isChosen ? 0 : rankOf(mark) },
+      };
+    });
+
+  /** Moves the landmarks on for the next picture, and says where nothing else can stand in it. */
+  function raise(view: Viewpoint) {
+    landmarks = grow(growth, view, performance.now(), !calm.matches);
+    if (growth.isMoving) {
+      map.triggerRepaint();
+      stir();
+    }
+    return landmarks.map((landmark) => clearingOf(landmark, view));
+  }
+
+  // ---- What moves
 
   /** A plane draws the line of its route the first time it flies, so it waits until the globe is there to be seen. */
   function launch() {
@@ -357,10 +417,15 @@ export function createGlobe(
     drawn = "";
     void draw();
     try {
-      const picture = await decodeEarth(await earth);
+      const files = await earth;
+      const [coast, ground] = await Promise.all([decode(files.coast), decode(files.ground)]);
       if (listening.signal.aborted || map.getLayer("earth")) return;
-      map.addLayer(earthLayer({ map: picture, viewpoint, seconds: secondsOfSea }), "routes");
-      map.addLayer(sceneryLayer({ viewpoint, seconds: () => sea.age / 1000 }), "routes");
+      const layer = earthLayer({ coast, ground, viewpoint, seconds: secondsOfSea });
+      map.addLayer(layer, "routes");
+      map.addLayer(riverLayer(viewpoint), "routes");
+      map.addLayer(sceneryLayer({ viewpoint, seconds: () => sea.age / 1000, clearings: raise }), "routes");
+      map.addLayer(landmarkLayer({ shown: () => landmarks, modelFor, repaint: () => map.triggerRepaint() }), "routes");
+      void isLoaded.then(() => refine(layer));
     } catch (error) {
       console.warn("The Earth could not be loaded:", error);
       events.onFailed();
@@ -368,9 +433,32 @@ export function createGlobe(
     }
     await Promise.all([isLoaded, map.once("render")]);
     isReady = true;
+    plant(growth, wantedOf(marks), performance.now());
     launch();
     events.onReady();
   });
+  /** The coasts from close by come later, one square for each picture, so that the globe never stops while it turns. */
+  let tiles: Promise<Blob[]> | null = null;
+  async function refine(layer: EarthLayer) {
+    if (map.getCanvas().getContext("webgl2")?.getParameter(WebGL2RenderingContext.MAX_TEXTURE_SIZE) < 8192) return;
+    const next = () => {
+      map.triggerRepaint();
+      return map.once("render");
+    };
+    try {
+      tiles ??= loadTiles();
+      for (const file of await tiles) {
+        const tile = await decode(file);
+        if (listening.signal.aborted || map.getLayer("earth") === undefined) return;
+        layer.add(tile);
+        await next();
+      }
+      while (!listening.signal.aborted && layer.isBusy()) await next();
+    } catch (error) {
+      tiles = null;
+      console.warn("The coasts could not be loaded in detail:", error);
+    }
+  }
   map.setMissingStyleImageResolver((id) => {
     const picture = drawPicture(id, colour);
     if (picture) map.addImage(id, picture, { pixelRatio: PIXEL_RATIO });
@@ -382,6 +470,16 @@ export function createGlobe(
   map.on("webglcontextlost", events.onLost);
 
   // ---- Moving it
+
+  /** How often the names are looked at again while the globe turns by itself, in milliseconds. */
+  const OFTEN = 250;
+  let looked = 0;
+  /** None of them may run into the edge of the free space, as they would beside the globe on a phone. */
+  function lookAgain(now: number) {
+    if (now - looked < OFTEN) return;
+    looked = now;
+    void draw();
+  }
 
   let turning = 0;
   function stopTurning() {
@@ -398,6 +496,7 @@ export function createGlobe(
       const step = (DEGREES_PER_SECOND * Math.min(now - last, 100)) / 1000;
       slowFrames = now - last > 90 ? slowFrames + 1 : 0;
       map.jumpTo({ ...viewFrom(map.getCenter().lng - step), padding: frame });
+      lookAgain(now);
       last = now;
       turned += step;
       if (!calm.matches && turned < 360 && slowFrames < 10) turning = requestAnimationFrame(turn);
@@ -488,6 +587,7 @@ export function createGlobe(
       if (plane.isFlying && planes.includes(plane)) {
         // Every jump would take the globe out of the hand that is about to turn it.
         if (!isHeld) goAlong(plane);
+        lookAgain(performance.now());
         requestAnimationFrame(step);
       } else {
         followed = null;
@@ -528,6 +628,7 @@ export function createGlobe(
       radius: outlineOf(size, frame.height),
       camera: vectorOf(map.getCenter()),
       height: cameraHeight(size, frame.height),
+      room: room(),
     };
   }
 
@@ -542,12 +643,16 @@ export function createGlobe(
 
   // ---- Choosing on it
 
-  /** The nearest city within reach. MapLibre's own search leaves some out where it includes space beside the globe. */
+  /**
+   * The city whose name, marker or landmark is here, or the nearest one within reach. MapLibre's own search leaves some
+   * out where it includes space beside the globe.
+   */
   function cityAt(point: maplibregl.Point): City | null {
+    const cityOf = (id: CityId) => marks.find(({ city }) => city.id === id)?.city;
     // A name belongs to its own city, even where the dot of another one is closer.
     const [name] = map.getLayer("names") ? map.queryRenderedFeatures(point, { layers: ["names"] }) : [];
-    const named = name && marks.find(({ city }) => city.id === name.properties.id);
-    if (named) return named.city;
+    const named = name && cityOf(name.properties.id);
+    if (named) return named;
     const centre = map.getCenter();
     const radius = radiusNow();
     let nearest: City | null = null;
@@ -558,7 +663,8 @@ export function createGlobe(
       const distance = at.dist(point);
       if (distance <= shortest) [nearest, shortest] = [city, distance];
     }
-    return nearest;
+    const landmark = shortest > TOUCH && standAt(landmarks, point);
+    return (landmark && cityOf(landmark.id)) || nearest;
   }
 
   /** The trip whose line is the nearest within reach. */
@@ -582,8 +688,15 @@ export function createGlobe(
     // Pressing the globe stops a flight, so that it can be caught and turned. If it was only a click, carry on.
     else if (!moved) fly();
   });
+  let pointed: CityId | undefined;
   map.on("mousemove", ({ point }) => {
-    map.getCanvas().style.cursor = cityAt(point) || tripAt(point) ? "pointer" : "";
+    const city = cityAt(point);
+    map.getCanvas().style.cursor = city || tripAt(point) ? "pointer" : "";
+    if (city && city.id !== pointed && !isHeld && !calm.matches) {
+      nudge(growth, city.id);
+      map.triggerRepaint();
+    }
+    pointed = city?.id;
   });
 
   return {

@@ -83,6 +83,7 @@ export function Journal({ entry, trips, worth }: { entry: CityEntry; trips: Trip
           <MarkButton
             mark="visited"
             isPressed={isVisited}
+            size="size-7"
             onClick={({ detail }) => detail < 2 && setVisited(!isVisited)}
             className="relative h-13 gap-2 px-3 text-base"
           >
@@ -97,6 +98,7 @@ export function Journal({ entry, trips, worth }: { entry: CityEntry; trips: Trip
           <MarkButton
             mark="wished"
             isPressed={wished}
+            size="size-7"
             onClick={({ detail }) => detail < 2 && setWished(city, !wished)}
             className="h-13 gap-2 px-3 text-base"
           >

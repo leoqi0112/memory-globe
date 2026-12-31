@@ -17,10 +17,11 @@ import {
 } from "./fixtures";
 import { look, type Point } from "./look";
 import {
+  canvasOf,
   countDrawings,
   distance,
   dots,
-  expectDotInTheMiddle,
+  expectDotInPlace,
   expectRest,
   LINE,
   middleOfFreeSpace,
@@ -286,14 +287,14 @@ test("counts the cities of a completed trip as visited when it was made", async 
 test("opens a trip by its line on the globe", async ({ page, hasTouch }) => {
   await openAtlas(page);
   await choose(page, "Istanbul");
-  await expectDotInTheMiddle(page);
+  await expectDotInPlace(page);
   // It lies on the line from Paris.
   const plane = (await look(page)).planes[0] as Point;
   if (!hasTouch) {
     await page.mouse.move(plane.x, plane.y);
-    await expect(page.locator("canvas")).toHaveCSS("cursor", "pointer");
+    await expect(canvasOf(page)).toHaveCSS("cursor", "pointer");
     await page.mouse.move(plane.x + 60, plane.y - 60);
-    await expect(page.locator("canvas")).not.toHaveCSS("cursor", "pointer");
+    await expect(canvasOf(page)).not.toHaveCSS("cursor", "pointer");
   }
   // A fingertip rarely hits a thin line.
   await click(page, { x: plane.x + 5, y: plane.y - 5 }, hasTouch);
@@ -513,12 +514,16 @@ test.describe("with movement", () => {
     await page.keyboard.press("Shift");
     await expectRest(page);
     await openTrip(page, "London to Cairo");
-    await expect.poll(async () => (await dots(page)).length, { intervals: [10] }).toBe(4);
-    const { line } = await look(page);
+    let before = await look(page);
+    const cities = async () => {
+      before = await look(page);
+      return before.dots.length;
+    };
+    await expect.poll(cities, { intervals: [10] }).toBe(4);
     await expectRest(page);
     const after = await look(page);
     expect(after.dots).toHaveLength(4);
-    expect(after.line).toBeGreaterThan(2 * line);
+    expect(after.line).toBeGreaterThan(2 * before.line);
     expect(after.planes).toHaveLength(1);
   });
 

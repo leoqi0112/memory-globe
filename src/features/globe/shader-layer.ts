@@ -1,15 +1,64 @@
 import type { CustomLayerInterface } from "maplibre-gl";
 
-export type Brush = {
+/** What it takes to draw with shaders of our own. */
+export type Pen = {
   gl: WebGL2RenderingContext;
   program: WebGLProgram;
+  /** Sets a uniform of the shaders. A texture is named by the unit it is bound to. */
+  set: (name: string, value: number | boolean | number[] | { unit: number }) => void;
+  /** Sets a uniform that is a whole number. */
+  choose: (name: string, value: number) => void;
+};
+
+/** The same on the map. */
+export type Brush = Pen & {
   /** How many dots of the screen make up one pixel of the page. */
   density: number;
   /** Takes a globe with a radius of one, in MapLibre's axes, to the picture. */
   matrix: number[];
-  /** Sets a uniform of the shaders. A texture is named by the unit it is bound to. */
-  set: (name: string, value: number | boolean | number[] | { unit: number }) => void;
 };
+
+/** Has these shaders translated and hands out what it takes to draw with them, ready to be used, as often as it is asked. */
+export function penFor(gl: WebGL2RenderingContext, vertex: string, fragment: string): () => Pen {
+  const program = gl.createProgram();
+  for (const [type, source] of [
+    [gl.VERTEX_SHADER, vertex],
+    [gl.FRAGMENT_SHADER, fragment],
+  ] as const) {
+    const shader = gl.createShader(type);
+    // The graphics are gone, and nothing will be drawn.
+    if (!shader) break;
+    gl.shaderSource(shader, source);
+    gl.compileShader(shader);
+    gl.attachShader(program, shader);
+    // It stays for as long as the program needs it.
+    gl.deleteShader(shader);
+  }
+  gl.linkProgram(program);
+
+  const places = new Map<string, WebGLUniformLocation | null>();
+  const placeOf = (name: string) => {
+    if (!places.has(name)) places.set(name, gl.getUniformLocation(program, name));
+    return places.get(name) ?? null;
+  };
+  const pen: Pen = {
+    ...{ gl, program },
+    set(name, value) {
+      const place = placeOf(name);
+      if (typeof value === "number") gl.uniform1f(place, value);
+      else if (typeof value === "boolean") gl.uniform1i(place, Number(value));
+      else if (!Array.isArray(value)) gl.uniform1i(place, value.unit);
+      else if (value.length === 2) gl.uniform2fv(place, value);
+      else if (value.length === 3) gl.uniform3fv(place, value);
+      else gl.uniformMatrix4fv(place, false, value);
+    },
+    choose: (name, value) => gl.uniform1i(placeOf(name), value),
+  };
+  return () => {
+    gl.useProgram(program);
+    return pen;
+  };
+}
 
 /** A layer with its own shaders. It has no data for them: they work out every corner from its number. */
 export function shaderLayer(
@@ -18,55 +67,23 @@ export function shaderLayer(
   fragment: string,
   paint: (brush: Brush) => void,
 ): CustomLayerInterface {
-  let program: WebGLProgram | null = null;
+  let take: (() => Pen) | null = null;
   let corners: WebGLVertexArrayObject | null = null;
-  const places = new Map<string, WebGLUniformLocation | null>();
 
   return {
     id,
     type: "custom",
     onAdd(_, gl) {
-      program = gl.createProgram();
-      for (const [type, source] of [
-        [gl.VERTEX_SHADER, vertex],
-        [gl.FRAGMENT_SHADER, fragment],
-      ] as const) {
-        const shader = gl.createShader(type);
-        if (!shader) return;
-        gl.shaderSource(shader, source);
-        gl.compileShader(shader);
-        gl.attachShader(program, shader);
-        // It stays for as long as the program needs it.
-        gl.deleteShader(shader);
-      }
-      gl.linkProgram(program);
+      take = penFor(gl, vertex, fragment);
       corners = gl.createVertexArray();
     },
     render(gl, { modelViewProjectionMatrix }) {
-      if (!program) return;
-      const placeOf = (name: string) => {
-        if (!places.has(name)) places.set(name, gl.getUniformLocation(program as WebGLProgram, name));
-        return places.get(name) ?? null;
-      };
-      // biome-ignore lint/correctness/useHookAtTopLevel: this belongs to WebGL, not to React
-      gl.useProgram(program);
+      if (!take) return;
+      const pen = take();
       gl.bindVertexArray(corners);
       gl.enable(gl.BLEND);
-      paint({
-        gl,
-        program,
-        density: gl.drawingBufferWidth / (gl.canvas as HTMLCanvasElement).clientWidth,
-        matrix: Array.from(modelViewProjectionMatrix),
-        set(name, value) {
-          const place = placeOf(name);
-          if (typeof value === "number") gl.uniform1f(place, value);
-          else if (typeof value === "boolean") gl.uniform1i(place, Number(value));
-          else if (!Array.isArray(value)) gl.uniform1i(place, value.unit);
-          else if (value.length === 2) gl.uniform2fv(place, value);
-          else if (value.length === 3) gl.uniform3fv(place, value);
-          else gl.uniformMatrix4fv(place, false, value);
-        },
-      });
+      const density = gl.drawingBufferWidth / (gl.canvas as HTMLCanvasElement).clientWidth;
+      paint({ ...pen, density, matrix: Array.from(modelViewProjectionMatrix) });
       gl.bindVertexArray(null);
     },
   };

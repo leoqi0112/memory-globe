@@ -2,11 +2,13 @@ import { describe, expect, it } from "vitest";
 import { CURATED_CITIES } from "@/data/cities";
 import type { City } from "@/domain/city";
 import type { CityId } from "@/domain/ids";
-import { type Label, sidesAtRest, sidesInPassing, squaresUnder } from "@/features/globe/names";
+import { type Label, sidesAtRest, sidesInPassing, sidesInSight, squaresUnder } from "@/features/globe/names";
 import { type Leg, routesOf } from "@/features/globe/routes";
 import { middleOf, type Place, vectorOf } from "@/features/globe/sphere";
-import { cameraHeight, outlineOf, radiusForOutline, type Viewpoint } from "@/features/globe/view";
+import type { Box } from "@/features/globe/stands";
+import { locate, radiusForOutline, type Viewpoint } from "@/features/globe/view";
 import { aTrip } from "./records";
+import { viewOf as viewIn } from "./views";
 
 const [LONDON, PARIS, ISTANBUL, CAIRO, TOKYO] = ["Q84", "Q90", "Q406", "Q85", "Q1490"] as const;
 const PACIFIC = ["Q8684", TOKYO, "Q1489", "Q1486"] as const;
@@ -23,10 +25,7 @@ const legs = legsThrough(LONDON, PARIS, ISTANBUL, CAIRO);
 const FRAME = { width: 1440, height: 900, top: 0, right: 432, bottom: 0, left: 425 };
 /** The same window without anything beside the globe. */
 const OPEN = { ...FRAME, left: 0, right: 0 };
-const viewOf = (centre: Place, size: number) => ({
-  ...{ x: 716, y: 450, size, radius: outlineOf(size, 900) },
-  ...{ camera: vectorOf(centre), height: cameraHeight(size, 900) },
-});
+const viewOf = (centre: Place, size: number) => viewIn(centre, size, 716);
 const europe = viewOf({ lng: 14, lat: 42 }, 1080);
 /** On a globe as small as this, London lies right beside Paris. */
 const small = viewOf({ lng: 14, lat: 42 }, 165);
@@ -104,9 +103,50 @@ describe("the side of a name on a globe at rest", () => {
     expect(sidesAtRest([long, short], new Set(), europe, FRAME).get(ISTANBUL)?.side).toBe("right");
   });
 
+  it("is one where it covers none of the landmarks, if there is one", () => {
+    const { x, y } = locate(vectorOf(cityOf(PARIS)), europe) ?? { x: 0, y: 0 };
+    const sideBeside = (...landmarks: Box[]) =>
+      sidesAtRest([labelOf(PARIS)], new Set(), europe, FRAME, landmarks).get(PARIS)?.side;
+    const right = { left: x + 20, top: y - 40, right: x + 90, bottom: y + 40 };
+    const left = { ...right, left: x - 90, right: x - 20 };
+    expect(sideBeside()).toBe("right");
+    expect(sideBeside(right)).toBe("left");
+    expect(sideBeside(right, left)).toBe("below");
+    // The one of the city itself stands behind its token.
+    expect(sideBeside(right, left, { left: x - 40, top: y - 90, right: x + 40, bottom: y - 8 })).toBe("below");
+  });
+
   it("is nowhere behind the globe, or for a token without a name", () => {
     expect(sides([PARIS], [], viewOf({ lng: 180, lat: -48 }, 400))).toEqual([undefined]);
     expect(sidesAtRest([{ ...labelOf(PARIS), length: 0 }], new Set(), europe, FRAME).size).toBe(0);
+  });
+});
+
+describe("the sides on which a name can be seen while the globe turns", () => {
+  const ALL = "right left below above";
+  const seenAt = (lng: number, frame = FRAME) =>
+    sidesInSight(ALL, labelOf(PARIS), viewOf({ lng, lat: 48.86 }, 1080), frame);
+
+  it("are all of them in the middle of the globe", () => {
+    expect(seenAt(2)).toBe(ALL);
+  });
+
+  it("are only those where nothing cuts it off, and none under a window", () => {
+    // On its way out to the right it reaches the panel, and at last its token does.
+    expect(seenAt(-19)).toBe("left below above");
+    expect(seenAt(-23)).toBe("left");
+    expect(seenAt(-30)).toBe("");
+    // Without the panel there is more room.
+    expect(seenAt(-23, OPEN)).toBe(ALL);
+  });
+
+  it("keep their order, the best one first", () => {
+    const view = viewOf({ lng: -19, lat: 48.86 }, 1080);
+    expect(sidesInSight("above left right below", labelOf(PARIS), view, FRAME)).toBe("above left below");
+  });
+
+  it("do not matter for a city behind the globe", () => {
+    expect(seenAt(-170)).toBe(ALL);
   });
 });
 

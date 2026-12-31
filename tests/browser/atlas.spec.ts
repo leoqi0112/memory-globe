@@ -205,18 +205,17 @@ test("draws accented letters whole instead of assembling them from loose accents
     const { nodeId } = await devtools.send("DOM.querySelector", { nodeId: root.nodeId, selector: "h2" });
     const { fonts } = await devtools.send("CSS.getPlatformFontsForNode", { nodeId });
     const glyphs = fonts.reduce((sum, font) => sum + font.glyphCount, 0);
-    expect({ name, glyphs, custom: fonts.every((font) => font.isCustomFont) }).toEqual({
-      name,
-      glyphs: name.length,
-      custom: true,
-    });
+    expect(fonts.every((font) => font.isCustomFont)).toBe(true);
+    // A space at the end of a line is not drawn.
+    expect([name.length, name.replace(" ", "").length], name).toContain(glyphs);
   }
 });
 
 test("never breaks a city's name in the middle of a word", async ({ page, isMobile }) => {
   await page.goto("./");
   await expect(page.getByText(summary)).toBeVisible();
-  const names = ["Thiruvananthapuram", "Mönchengladbach", "Novomoskovsk", "Sri Jayawardenepura Kotte"];
+  // Khammam has few letters, but wide ones.
+  const names = ["Thiruvananthapuram", "Khammam", "Mönchengladbach", "Sri Jayawardenepura Kotte"];
   await withDatabase(page, { cities: names.map((name, n) => aCity(`Q${9000 + n}`, name)) });
   await page.reload();
   for (const name of names) {

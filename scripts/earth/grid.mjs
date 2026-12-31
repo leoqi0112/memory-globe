@@ -25,15 +25,6 @@ export function read(map, lng, lat) {
   return map[row * width + (Math.floor(((lng + 180) / 360) * width) % width)];
 }
 
-/** What a map says at a pixel of one that is twice as wide: something between the four pixels around it. */
-export function readTwiceAsFine(map, x, row, width = widthOf(map)) {
-  const [left, top] = [(x - 0.5) / 2, clamp((row - 0.5) / 2, 0, width / 2 - 1.001)];
-  const [x0, y0] = [Math.floor(left), Math.floor(top)];
-  const [u, v] = [left - x0, top - y0];
-  const [a, b] = [y0 * width + ((x0 + width) % width), y0 * width + ((x0 + 1 + width) % width)];
-  return (map[a] * (1 - u) + map[b] * u) * (1 - v) + (map[a + width] * (1 - u) + map[b + width] * u) * v;
-}
-
 /** The same map at half the width. */
 export function halve(map) {
   const width = widthOf(map);
@@ -143,21 +134,6 @@ export function distancesTo(isThere, width, most = 500) {
   return result;
 }
 
-/** How far each pixel is from the line on which the map has this value, in kilometres. Above it that is more than 0. */
-export function distancesFromLine(map, value) {
-  const width = widthOf(map);
-  // On a map that is twice as fine, or the line would follow the edges of the pixels.
-  const isAbove = new Uint8Array(4 * map.length);
-  for (let i = 0; i < isAbove.length; i++) {
-    const row = Math.floor(i / (2 * width));
-    isAbove[i] = readTwiceAsFine(map, i - row * 2 * width, row, width) > value ? 1 : 0;
-  }
-  const outside = distancesTo((i) => isAbove[i], 2 * width);
-  const both = distancesTo((i) => !isAbove[i], 2 * width);
-  for (let i = 0; i < both.length; i++) both[i] -= outside[i];
-  return halve(both);
-}
-
 /** All pixels that hang together with this one, as far as `isPart` says so for each. Marks them in `seen`. */
 export function pieceAround(start, seen, isPart) {
   const width = Math.round(Math.sqrt(2 * seen.length));
@@ -181,4 +157,120 @@ export function pieceAround(start, seen, isPart) {
       }
   }
   return { pixels, km2 };
+}
+
+/** The same as `distancesTo`, and for each pixel also the nearest one for which this holds, or -1 beyond `most`. */
+export function nearestOf(isThere, width, most) {
+  const height = width / 2;
+  const km = kmPerPixel(width);
+  const beside = new Int32Array(width * height).fill(-1);
+  const squares = new Float32Array(width * height).fill(most * most);
+  for (let row = 0; row < height; row++) {
+    const step = km * Math.max(shrinkOf(row, width), 1e-3);
+    const start = row * width;
+    for (const way of [1, -1]) {
+      let last = -1;
+      let far = Infinity;
+      for (let i = 0; i < 2 * width; i++) {
+        const at = start + ((way * i + 2 * width) % width);
+        if (isThere(at)) [last, far] = [at, 0];
+        else far += step;
+        if (last >= 0 && far * far < squares[at]) [squares[at], beside[at]] = [far * far, last];
+      }
+    }
+  }
+  const nearest = new Int32Array(width * height).fill(-1);
+  const far = new Float32Array(width * height).fill(most);
+  const reach = Math.ceil(most / km);
+  // Within so few rows, looking at each of them is as quick as anything cleverer.
+  for (let row = 0; row < height; row++)
+    for (let x = 0; x < width; x++) {
+      const at = row * width + x;
+      let best = most * most;
+      let from = -1;
+      for (let i = 0; i <= reach && (i * km) ** 2 < best; i++)
+        for (const other of i ? [at - i * width, at + i * width] : [at]) {
+          if (other < 0 || other >= beside.length || beside[other] < 0) continue;
+          const square = squares[other] + (i * km) ** 2;
+          if (square < best) [best, from] = [square, beside[other]];
+        }
+      nearest[at] = from;
+      far[at] = Math.sqrt(best);
+    }
+  return { nearest, far };
+}
+
+/**
+ * How far each pixel is from the line on which the map has this value, in kilometres, and more than 0 above it. The line
+ * may lie anywhere between two pixels: how steep the map is there tells where.
+ */
+export function distancesFromEdge(map, value, most = 500) {
+  const width = widthOf(map);
+  const height = width / 2;
+  const km = kmPerPixel(width);
+  // First those next to the line itself.
+  const edge = new Float32Array(map.length).fill(NaN);
+  for (let row = 0; row < height; row++) {
+    const wide = km * Math.max(shrinkOf(row, width), 1e-3);
+    const [above, below] = [Math.max(row - 1, 0) * width, Math.min(row + 1, height - 1) * width];
+    for (let x = 0; x < width; x++) {
+      const at = row * width + x;
+      const [left, right] = [row * width + ((x + width - 1) % width), row * width + ((x + 1) % width)];
+      const [up, down] = [above + x, below + x];
+      const isAbove = map[at] > value;
+      if (
+        map[left] > value === isAbove &&
+        map[right] > value === isAbove &&
+        map[up] > value === isAbove &&
+        map[down] > value === isAbove
+      )
+        continue;
+      const slope = Math.hypot((map[right] - map[left]) / (2 * wide), (map[down] - map[up]) / (2 * km));
+      edge[at] = clamp((map[at] - value) / Math.max(slope, 1e-9), -km, km);
+    }
+  }
+  // From there on outwards, first along the rows and then across them.
+  const squares = new Float32Array(map.length);
+  for (let row = 0; row < height; row++) {
+    const step = km * Math.max(shrinkOf(row, width), 1e-3);
+    const start = row * width;
+    for (const way of [1, -1]) {
+      let last = Infinity;
+      for (let i = 0; i < 2 * width; i++) {
+        const at = start + ((way * i + 2 * width) % width);
+        last = Number.isNaN(edge[at]) ? last + step : Math.abs(edge[at]);
+        if (way === 1 && i < width) squares[at] = last;
+        else squares[at] = Math.min(squares[at], last);
+      }
+    }
+  }
+  const result = new Float32Array(map.length);
+  const bottoms = new Int32Array(height);
+  const borders = new Float64Array(height + 1);
+  const column = new Float64Array(height);
+  for (let x = 0; x < width; x++) {
+    for (let row = 0; row < height; row++) column[row] = Math.min(squares[row * width + x], most) ** 2;
+    let last = 0;
+    bottoms[0] = 0;
+    [borders[0], borders[1]] = [-Infinity, Infinity];
+    for (let row = 1; row < height; row++) {
+      let border;
+      do {
+        const other = bottoms[last];
+        border = (column[row] - column[other] + km * km * (row * row - other * other)) / (2 * km * km * (row - other));
+      } while (border <= borders[last] && --last > -1);
+      last++;
+      bottoms[last] = row;
+      [borders[last], borders[last + 1]] = [border, Infinity];
+    }
+    last = 0;
+    for (let row = 0; row < height; row++) {
+      while (borders[last + 1] < row) last++;
+      const other = bottoms[last];
+      const at = row * width + x;
+      const far = Math.min(Math.sqrt((km * (row - other)) ** 2 + column[other]), most);
+      result[at] = map[at] > value ? far : -far;
+    }
+  }
+  return result;
 }

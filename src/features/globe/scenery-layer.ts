@@ -1,48 +1,32 @@
 import type { CustomLayerInterface } from "maplibre-gl";
-import { MESHES, type Mesh, PAINTS, PARTS, type Paint, type Thing } from "./meshes";
-import { floorOf, isSky, PLACED, placed, SCENERY } from "./scenery";
+import { type Mesh, PARTS, shared } from "./kit";
+import { type Model, NATURE } from "./nature";
+import { isFlat, isSky, PLACED, placed } from "./scenery";
 import { FRAGMENT, VERTEX } from "./scenery-shaders";
 import { shaderLayer } from "./shader-layer";
 import type { Vector } from "./sphere";
+import type { Clearing } from "./stands";
 import { inPicture, LEAN, matrixOf, SUN, type Viewpoint } from "./view";
 
-/** Each colour in the light and in the shade. */
-const COLOURS: Record<Paint, [lit: number, shaded: number]> = {
-  leaf: [0x57b548, 0x338a42],
-  pine: [0x3f9d63, 0x26744f],
-  jungle: [0x36a04a, 0x1f7a42],
-  palm: [0x4fbb53, 0x2f8f47],
-  olive: [0x9bb347, 0x6f8a37],
-  cactus: [0x52b062, 0x33844c],
-  trunk: [0xa8713f, 0x7a4d2c],
-  rock: [0xa99bb5, 0x766a8c],
-  snow: [0xffffff, 0xc9d8f0],
-  hill: [0x86c94a, 0x5da544],
-  clay: [0xe39a55, 0xb86f3c],
-  cloud: [0xffffff, 0xc4dcf5],
-  sail: [0xffffff, 0xd5dff0],
-  hull: [0xf2604d, 0xb93c3a],
-  whale: [0x6d8fd0, 0x4668ad],
-  foam: [0xffffff, 0xffffff],
-};
 const LIGHT: Vector = [-0.62, 0.65, 0.44];
 
-type Options = { viewpoint: () => Viewpoint; seconds: () => number };
+type Options = {
+  viewpoint: () => Viewpoint;
+  seconds: () => number;
+  /** Where the landmarks need the ground for themselves. */
+  clearings: (view: Viewpoint) => Clearing[];
+};
 
 /** Mountains, trees and clouds, and what swims on the sea. */
-export function sceneryLayer({ viewpoint, seconds }: Options): CustomLayerInterface {
-  let models: Map<Thing, Model> | null = null;
-  const paints = PAINTS.flatMap((paint) => COLOURS[paint]).flatMap((code) =>
-    [code >> 16, (code >> 8) & 255, code & 255].map((part) => part / 255),
-  );
+export function sceneryLayer({ viewpoint, seconds, clearings }: Options): CustomLayerInterface {
+  /** Those that have been needed so far. */
+  const models = new Map<Model, Shape>();
 
-  return shaderLayer("scenery", VERTEX, FRAGMENT, ({ gl, density, set, program }) => {
+  return shaderLayer("scenery", VERTEX, FRAGMENT, ({ gl, density, set }) => {
     const view = viewpoint();
-    const { x, y, radius, size, camera, height } = view;
+    const { x, y, radius, camera, height } = view;
     const { clientWidth, clientHeight } = gl.canvas as HTMLCanvasElement;
     const window = { width: clientWidth, height: clientHeight };
-    const now = seconds();
-    models ??= new Map(SCENERY.map(({ thing }) => [thing, modelOf(gl, MESHES[thing])]));
 
     set("matrix", matrixOf(view, window));
     set(
@@ -56,21 +40,19 @@ export function sceneryLayer({ viewpoint, seconds }: Options): CustomLayerInterf
     set("sun", inPicture(camera, SUN));
     set("middle", [x * density, gl.drawingBufferHeight - y * density]);
     set("outline", radius * density);
-    gl.uniform3fv(gl.getUniformLocation(program, "paints"), paints);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
 
-    const drawn = SCENERY.map(({ thing, stands }) => {
-      const model = models?.get(thing) as Model;
-      const list = placed(thing, stands, view, window, now);
-      gl.bindBuffer(gl.ARRAY_BUFFER, model.places);
+    const drawn = [...placed(view, window, seconds(), clearings(view))].map(([model, list]) => {
+      const shape = models.get(model) ?? shapeOf(gl, NATURE[model]);
+      models.set(model, shape);
+      gl.bindBuffer(gl.ARRAY_BUFFER, shape.places);
       gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(list), gl.DYNAMIC_DRAW);
-      return { thing, model, count: list.length / PLACED };
-    }).filter(({ count }) => count > 0);
+      return { model, shape, count: list.length / PLACED };
+    });
     const draw = (things: typeof drawn) => {
-      for (const { thing, model, count } of things) {
-        set("ground", floorOf(thing, size));
-        gl.bindVertexArray(model.array);
-        gl.drawArraysInstanced(gl.TRIANGLES, 0, model.corners, count);
+      for (const { shape, count } of things) {
+        gl.bindVertexArray(shape.array);
+        gl.drawElementsInstanced(gl.TRIANGLES, shape.length, gl.UNSIGNED_SHORT, 0, count);
       }
     };
 
@@ -84,13 +66,13 @@ export function sceneryLayer({ viewpoint, seconds }: Options): CustomLayerInterf
     gl.stencilFunc(gl.EQUAL, 0, 255);
     gl.stencilOp(gl.KEEP, gl.KEEP, gl.INCR);
     gl.clear(gl.DEPTH_BUFFER_BIT);
-    for (const things of [drawn.filter(({ thing }) => !isSky(thing)), drawn.filter(({ thing }) => isSky(thing))]) {
+    for (const things of [drawn.filter(({ model }) => !isSky(model)), drawn.filter(({ model }) => isSky(model))]) {
       // First their shadows, which are flat. Where two of them meet it is no darker.
       gl.clear(gl.STENCIL_BUFFER_BIT);
       gl.enable(gl.STENCIL_TEST);
       gl.disable(gl.DEPTH_TEST);
       set("isShadow", true);
-      draw(things.filter(({ thing }) => thing !== "wave"));
+      draw(things.filter(({ model }) => !isFlat(model)));
       gl.disable(gl.STENCIL_TEST);
       gl.enable(gl.DEPTH_TEST);
       set("isShadow", false);
@@ -101,11 +83,12 @@ export function sceneryLayer({ viewpoint, seconds }: Options): CustomLayerInterf
   });
 }
 
-type Model = { corners: number; array: WebGLVertexArrayObject; places: WebGLBuffer };
+type Shape = { length: number; array: WebGLVertexArrayObject; places: WebGLBuffer };
 
 /** Hands a shape over to the graphics card, with room for the places where it stands. */
-function modelOf(gl: WebGL2RenderingContext, mesh: Mesh): Model {
+function shapeOf(gl: WebGL2RenderingContext, mesh: Mesh): Shape {
   const [array, shape, places] = [gl.createVertexArray(), gl.createBuffer(), gl.createBuffer()];
+  const { corners, order } = shared(mesh);
   gl.bindVertexArray(array);
   const read = (
     buffer: WebGLBuffer,
@@ -130,15 +113,17 @@ function modelOf(gl: WebGL2RenderingContext, mesh: Mesh): Model {
     ],
     0,
   );
-  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(mesh), gl.STATIC_DRAW);
+  gl.bufferData(gl.ARRAY_BUFFER, corners, gl.STATIC_DRAW);
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer());
+  gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, order, gl.STATIC_DRAW);
   read(
     places,
     PLACED,
     [
-      [3, 3, 0],
-      [4, 3, 3],
+      [3, 4, 0],
+      [4, 4, 4],
     ],
     1,
   );
-  return { corners: mesh.length / PARTS, array, places };
+  return { length: order.length, array, places };
 }

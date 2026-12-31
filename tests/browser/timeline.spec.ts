@@ -26,9 +26,13 @@ test("lists the years in which someone travelled, and says which cities have no 
   ]);
   await expect(page.getByText("Sydney is missing here, because no date is recorded.")).toBeVisible();
   // What lies ahead is not part of it.
-  const { wishes, dashes, dots: found, line } = await look(page);
-  expect({ wishes, dashes, dots: found.length }).toEqual({ wishes: [], dashes: [], dots: 6 });
-  expect(line).toBeGreaterThan(LINE);
+  await expect
+    .poll(async () => {
+      const { wishes, dashes, dots: found } = await look(page);
+      return { wishes, dashes, dots: found.length };
+    })
+    .toEqual({ wishes: [], dashes: [], dots: 6 });
+  expect((await look(page)).line).toBeGreaterThan(LINE);
 });
 
 test("shows a single year on the globe, and everything again afterwards", async ({ page }) => {
@@ -64,9 +68,9 @@ test("puts every name where there is room for it, wherever it was before", async
   const names = async () => (await dots(page)).toSorted((a, b) => a.x - b.x).map(({ x, name }) => name && name.x - x);
   await expect.poll(async () => (await names()).length).toBe(2);
   await rowOf(page, "2024").click();
-  // Now it lies at the left edge.
+  // Now it lies at the left edge. Beside it there can already be the name of London, but not on its left.
   await expect.poll(async () => (await names()).length).toBeGreaterThanOrEqual(5);
-  await expect.poll(async () => (await names())[0]).toBeGreaterThan(0);
+  await expect.poll(async () => (await names())[0]).toBeGreaterThanOrEqual(0);
 });
 
 test("replays the years one after another, and can be paused", async ({ page }) => {
@@ -202,9 +206,13 @@ test.describe("with movement", () => {
     await expectRest(page);
     expect((await look(page)).line).toBe(0);
     await rowOf(page, "2024").click();
-    await expect.poll(async () => (await look(page)).line, { intervals: [10] }).toBeGreaterThan(0);
-    const { line } = await look(page);
+    let start = 0;
+    const line = async () => {
+      start = (await look(page)).line;
+      return start;
+    };
+    await expect.poll(line, { intervals: [10] }).toBeGreaterThan(0);
     await expectRest(page);
-    expect((await look(page)).line).toBeGreaterThan(1.5 * line);
+    expect((await look(page)).line).toBeGreaterThan(1.5 * start);
   });
 });

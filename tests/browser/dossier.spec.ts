@@ -1,4 +1,4 @@
-import { choose, expect, openByName, rowsOf, test } from "./fixtures";
+import { card, choose, expect, openByName, rowsOf, test } from "./fixtures";
 
 test("shows what to see in a city, where to stay and eat, and what to read and watch", async ({ page }) => {
   await page.goto("./");
@@ -26,6 +26,35 @@ test("shows what to see in a city, where to stay and eat, and what to read and w
   await openByName(page, "Kyoto");
   await expect(panel.getByRole("link")).toHaveText(["Google Maps"]);
   await expect(panel.getByRole("heading", { level: 3 })).toHaveCount(0);
+});
+
+test("draws the landmark of a city at the top of its panel", async ({ page }) => {
+  await page.goto("./");
+  const drawings: string[] = [];
+  for (const name of ["Istanbul", "Paris"]) {
+    await choose(page, name);
+    /** How much of it is covered. */
+    const painted = () =>
+      card(page)
+        .locator("canvas")
+        .evaluate((canvas: HTMLCanvasElement) => {
+          const [width, height] = [canvas.width || 1, canvas.height || 1];
+          // Chrome complains about reading a canvas again and again, unless it is one that is meant for that.
+          const copy = new OffscreenCanvas(width, height).getContext("2d", { willReadFrequently: true });
+          copy?.drawImage(canvas, 0, 0);
+          const colours = copy?.getImageData(0, 0, width, height).data ?? [];
+          let covered = 0;
+          for (let i = 3; i < colours.length; i += 4) if (colours[i] === 255) covered++;
+          return covered / (width * height);
+        });
+    await expect.poll(painted).toBeGreaterThan(0.15);
+    drawings.push(
+      await card(page)
+        .locator("canvas")
+        .evaluate((canvas: HTMLCanvasElement) => canvas.toDataURL()),
+    );
+  }
+  expect(drawings[0]).not.toBe(drawings[1]);
 });
 
 test("opens links beside the app, without telling the other site where the visitor came from", async ({ page }) => {

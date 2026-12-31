@@ -25,6 +25,15 @@
   --color-level-edge: #6a45d6;
   --color-notice: #ffd873;
 
+  /* The tokens of the cities shine: they are lighter at the top and deeper at the bottom. */
+  --color-paper-edge: #c3cee5;
+  --color-visited-light: #7cc0ff;
+  --color-visited-deep: #1f6cf0;
+  --color-wished-light: #fff0a6;
+  --color-wished-deep: #ee8f0c;
+  --color-planned-light: #ffb08f;
+  --color-planned-deep: #f4623c;
+
   --font-display: "Paytone One", "Nunito", system-ui, sans-serif;
   --font-sans: "Nunito", system-ui, sans-serif;
 }

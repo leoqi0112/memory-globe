@@ -151,8 +151,14 @@ test("takes a date as far as it is known, and says what is still missing", async
   await choose(page, "Mumbai");
   await visited(page).click();
   const start = async () => (await visitTo(page, "Q1156"))[0]?.start;
-  const top = async (group: string) => (await card(page).getByRole("group", { name: group }).boundingBox())?.y ?? 0;
-  const ratingBelowDates = async () => (await top("Rating")) - (await top("From"));
+  // Both at the same moment, because the panel may still be on its way to the note.
+  const ratingBelowDates = () =>
+    card(page)
+      .getByRole("group", { name: /^(From|Rating)$/ })
+      .evaluateAll((groups) => {
+        const [dates, rating] = groups.map((group) => group.getBoundingClientRect().top);
+        return Number(rating) - Number(dates);
+      });
   await from(page, "Year").fill("2019");
   await expectRow(page, "Mumbai India Visited 2019");
   await from(page, "Day").fill("31");

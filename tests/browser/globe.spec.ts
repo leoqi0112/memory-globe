@@ -3,9 +3,10 @@ import sharp from "sharp";
 import { A_WHILE, card, choose, expect, openByName, openView, rowOf, test, withDatabase } from "./fixtures";
 import { look, type Point } from "./look";
 import {
+  canvasOf,
   distance,
   dots,
-  expectDotInTheMiddle,
+  expectDotInPlace,
   expectRest,
   expectStillness,
   LINE,
@@ -13,32 +14,34 @@ import {
   onScreen,
   openAtlas,
   type Place,
-  START,
+  placeOfChosen,
+  radiusAtCity,
   skipWithoutGraphics,
 } from "./on-globe";
 
 /** Opens a city and finds the dot of the one nearest to it. From Paris that is London, and from Istanbul it is Cairo. */
 async function findNeighbour(page: Page, name: string) {
   await choose(page, name);
-  await expectDotInTheMiddle(page);
-  const middle = await middleOfFreeSpace(page);
-  const [, nearest] = (await dots(page)).sort((a, b) => distance(a, middle) - distance(b, middle));
+  await expectDotInPlace(page);
+  const place = await placeOfChosen(page);
+  const [, nearest] = (await dots(page)).sort((a, b) => distance(a, place) - distance(b, place));
   if (!nearest) throw new Error("there is no other dot in sight");
   return nearest;
 }
 
 /**
- * Which colour most of the Earth has around each of these places, seen from the same point. Mountains, trees, clouds and
- * lines can be in the way, but not everywhere.
+ * Which colour most of the Earth has up to so many degrees around each of these places, seen from the same point. Mountains,
+ * trees, clouds and lines can be in the way, but not everywhere.
  */
 async function coloursOf<Name extends string>(
   page: Page,
+  reach: number,
   places: Record<Name, Place>,
-  centre = START,
+  chosen?: Place,
   radius?: number,
 ) {
-  const at = await onScreen(page, centre, radius);
-  const around = [-3, -1.5, 0, 1.5, 3];
+  const at = await onScreen(page, chosen, radius);
+  const around = [-1, -0.5, 0, 0.5, 1].map((share) => share * reach);
   const found = {} as Record<Name, { red: number; green: number; blue: number }>;
   for (const [name, [lng, lat]] of Object.entries(places) as [Name, Place][]) {
     const points = around.flatMap((east) => around.map((north) => at([lng + east, lat + north])));
@@ -48,9 +51,6 @@ async function coloursOf<Name extends string>(
   }
   return found;
 }
-
-/** The radius of the globe while it shows a city, if the window has not changed since. */
-const radiusAtCity = (page: Page) => Math.max(900, 1.2 * (page.viewportSize()?.height ?? 0));
 
 test("marks the visited cities on the globe and names them", async ({ page }) => {
   await openAtlas(page);
@@ -74,8 +74,9 @@ test("draws a star for each city on the wishlist, a small one beside the check o
 
 test("draws the Earth in its own colours, the right way round", async ({ page }) => {
   await openAtlas(page);
-  const { sahara, greenland, amazon, congo, southAtlantic, northAtlantic } = await coloursOf(page, {
-    ...{ sahara: [9, 23], greenland: [-41, 74], amazon: [-60, -5], congo: [21, 0] },
+  // On a phone, a single cloud covers more than five degrees.
+  const { sahara, greenland, amazon, congo, southAtlantic, northAtlantic } = await coloursOf(page, 6, {
+    ...{ sahara: [9, 23], greenland: [-45, 68], amazon: [-65, -3], congo: [21, 0] },
     ...{ southAtlantic: [-14, -14], northAtlantic: [-42, 25] },
   });
   expect(sahara.red).toBeGreaterThan(220);
@@ -91,10 +92,10 @@ test("draws the Earth in its own colours, the right way round", async ({ page })
 test("makes the sea lighter towards the coast", async ({ page }) => {
   await openAtlas(page);
   await choose(page, "Cape Town");
-  await expectDotInTheMiddle(page);
-  const at = await onScreen(page, [18.42, -33.93], radiusAtCity(page));
-  // Off the mouth of the Orange River, and far out.
-  const { colours } = await look(page, { places: [at([15.2, -28.5]), at([10, -34])] });
+  await expectDotInPlace(page);
+  const at = await onScreen(page, [18.42, -33.93]);
+  // Above the Agulhas Bank, and far out.
+  const { colours } = await look(page, { places: [at([20.8, -36]), at([15, -38])] });
   const [shallow = [0, 0, 0], deep = [0, 0, 0]] = colours;
   expect(shallow[1] - deep[1]).toBeGreaterThan(15);
   for (const [red, , blue] of [shallow, deep]) expect(blue - red).toBeGreaterThan(80);
@@ -129,12 +130,16 @@ test("surrounds the Earth with a glow that is not transparent, or Safari would l
   // Here, no line passes the side from which the light comes.
   await openView(page, "Timeline");
   const { x, y, radius } = await middleOfFreeSpace(page);
-  const aside = (radius + 5) * Math.SQRT1_2;
   await page.addStyleTag({ content: "html, body { background: white !important }" });
-  const { colours } = await look(page, { places: [{ x: x - aside, y: y - aside }] });
+  // In some places a mountain or a cloud reaches into it.
+  const places = Array.from({ length: 23 }, (_, i) => ((i + 1) / 24) * 2 * Math.PI).map((angle) => ({
+    x: x + (radius + 5) * Math.cos(angle),
+    y: y + (radius + 5) * Math.sin(angle),
+  }));
+  const { colours } = await look(page, { places });
   // White cannot become any brighter, so without an opacity the glow would not tint it.
-  const [red = 0, , blue = 0] = colours[0] ?? [];
-  expect(blue - red).toBeGreaterThan(5);
+  const tints = colours.map(([red, , blue]) => blue - red).sort((a, b) => a - b);
+  expect(tints[11]).toBeGreaterThan(5);
 });
 
 test("keeps the windows away from the globe", async ({ page, isMobile }) => {
@@ -192,19 +197,26 @@ test("keeps the texts on a plain ground, however bright the Earth behind them is
 test("sets up mountains where the Earth is high, but not on the plains", async ({ page }) => {
   await openAtlas(page);
   await openByName(page, "Kathmandu");
-  const middle = await middleOfFreeSpace(page);
-  await expect.poll(async () => (await look(page, { at: middle })).isChosen).toBe(true);
+  const place = await placeOfChosen(page);
+  await expect.poll(async () => (await look(page, { at: place })).isChosen).toBe(true);
   await expectStillness(page);
-  const at = await onScreen(page, [85.32, 27.71], radiusAtCity(page));
-  /** How much of an area is rock or snow. Meadows, forests and deserts have less blue than anything else. */
-  const shareOfRock = async (south: number) => {
-    const places = Array.from({ length: 60 }, (_, i) => at([83 + 0.4 * (i % 12), south + 0.25 * Math.floor(i / 12)]));
+  const at = await onScreen(page, [85.32, 27.71]);
+  /** How much of an area is rock, which is grey in comparison with meadows and deserts, and how much is snow. */
+  const groundIn = async (west: number, south: number, step: number) => {
+    const places = Array.from({ length: 72 }, (_, i) => at([west + 0.4 * (i % 12), south + step * Math.floor(i / 12)]));
     const { colours } = await look(page, { places });
-    return colours.filter(([red, green, blue]) => blue > Math.min(red, green)).length / colours.length;
+    const shareOf = (test: (colour: number[]) => boolean) => colours.filter(test).length / colours.length;
+    return {
+      rock: shareOf((colour) => Math.max(...colour) - Math.min(...colour) < 50),
+      snow: shareOf((colour) => Math.min(...colour) > 185),
+    };
   };
-  // The Himalayas, and the valley of the Ganges.
-  expect(await shareOfRock(28.2)).toBeGreaterThan(0.7);
-  expect(await shareOfRock(25)).toBeLessThan(0.2);
+  // The east of the Himalayas with the mountains behind them, and the valley of the Ganges.
+  const [heights, plain] = [await groundIn(90, 28, 1), await groundIn(79, 24, 0.5)];
+  expect(heights.rock).toBeGreaterThan(0.6);
+  expect(heights.snow).toBeGreaterThan(0);
+  expect(plain.rock).toBeLessThan(0.1);
+  expect(plain.snow).toBe(0);
 });
 
 test("joins the stops of a trip, with a whole line if it was made and with dashes if it is planned", async ({
@@ -219,7 +231,7 @@ test("joins the stops of a trip, with a whole line if it was made and with dashe
   expect(dashes.filter((dash) => distance(dash, middle) < 0.9 * middle.radius)).toEqual([]);
 
   await choose(page, "Istanbul");
-  await expectDotInTheMiddle(page);
+  await expectDotInPlace(page);
   const legs = async () => (await dots(page)).filter(({ chosen }) => chosen).map((dot) => dot.legs);
   expect(await legs()).toEqual([2]);
   // The last stop, and a city that is on no trip.
@@ -228,7 +240,7 @@ test("joins the stops of a trip, with a whole line if it was made and with dashe
     ["Cape Town", 0],
   ] as const) {
     await choose(page, name);
-    await expectDotInTheMiddle(page);
+    await expectDotInPlace(page);
     expect(await legs(), name).toEqual([count]);
   }
 });
@@ -236,8 +248,8 @@ test("joins the stops of a trip, with a whole line if it was made and with dashe
 test("lays a plane on a route, and it points the way", async ({ page }) => {
   await openAtlas(page);
   await choose(page, "Istanbul");
-  await expectDotInTheMiddle(page);
-  const istanbul = await middleOfFreeSpace(page);
+  await expectDotInPlace(page);
+  const istanbul = await placeOfChosen(page);
   // It comes from Paris, further up on the left.
   const { planes } = await look(page);
   expect(planes).toHaveLength(1);
@@ -260,8 +272,8 @@ test("shows whole routes and planes at rest to whoever prefers less movement", a
 test("marks where a planned trip stops, unless the city already has a token", async ({ page }) => {
   await openAtlas(page);
   await choose(page, "Seoul");
-  const middle = await middleOfFreeSpace(page);
-  await expect.poll(async () => (await look(page)).stops.map((stop) => distance(stop, middle) < 3)).toEqual([true]);
+  const place = await placeOfChosen(page);
+  await expect.poll(async () => (await look(page)).stops.map((stop) => distance(stop, place) < 3)).toEqual([true]);
   // Tokyo is a stop on the same trip, and on the wishlist.
   expect((await look(page)).wishes).toHaveLength(1);
 });
@@ -287,15 +299,15 @@ test("shows a chosen city that the filter leaves out, or that is not in the atla
   await openAtlas(page);
   await page.getByRole("button", { name: "Wishlist", exact: true }).click();
   await openByName(page, "Istanbul");
-  await expectDotInTheMiddle(page);
+  await expectDotInPlace(page);
   expect(await dots(page)).toHaveLength(1);
 
   await openByName(page, "Nairobi");
-  const middle = await middleOfFreeSpace(page);
-  await expect.poll(async () => (await look(page, { at: middle })).isChosen).toBe(true);
+  const place = await placeOfChosen(page);
+  await expect.poll(async () => (await look(page, { at: place })).isChosen).toBe(true);
   expect(await dots(page)).toEqual([]);
   await page.keyboard.press("Escape");
-  await expect.poll(async () => (await look(page, { at: middle })).isChosen).toBe(false);
+  await expect.poll(async () => (await look(page, { at: place })).isChosen).toBe(false);
 });
 
 test("keeps the way back and a second way there apart, and leaves a gap where a city is unknown", async ({ page }) => {
@@ -313,7 +325,7 @@ test("keeps the way back and a second way there apart, and leaves a gap where a 
   await withDatabase(page, { trips });
   await openAtlas(page);
   await choose(page, "Istanbul");
-  await expectDotInTheMiddle(page);
+  await expectDotInPlace(page);
   expect((await dots(page)).filter(({ chosen }) => chosen).map(({ legs }) => legs)).toEqual([3]);
 
   await choose(page, "Seoul");
@@ -321,21 +333,22 @@ test("keeps the way back and a second way there apart, and leaves a gap where a 
   expect((await look(page)).dashes).toEqual([]);
 });
 
-test("brings a chosen city to the middle of the free space, also after the window has changed", async ({ page }) => {
+test("brings a chosen city to its place in the free space, also after the window has changed", async ({ page }) => {
+  const radius = radiusAtCity(page);
   await openAtlas(page);
   await choose(page, "Istanbul");
-  await expectDotInTheMiddle(page);
+  await expectDotInPlace(page);
   expect((await dots(page)).find(({ chosen }) => chosen)?.name).toBeTruthy();
 
   await choose(page, "Sydney");
-  await expectDotInTheMiddle(page);
+  await expectDotInPlace(page);
   for (const size of [
     { width: 844, height: 390 },
     { width: 390, height: 844 },
     { width: 1100, height: 700 },
   ]) {
     await page.setViewportSize(size);
-    await expectDotInTheMiddle(page);
+    await expectDotInPlace(page, radius);
   }
 });
 
@@ -349,9 +362,30 @@ for (const part of ["dot", "name"])
     if (hasTouch) await page.touchscreen.tap(x, y);
     else await page.mouse.click(x, y);
     await expect(page.getByRole("heading", { level: 2 })).toHaveText("London");
-    await expectDotInTheMiddle(page);
+    await expectDotInPlace(page);
     expect(await panel?.evaluate((element) => element.isConnected)).toBe(true);
   });
+
+test("sets up a landmark behind each city, which opens it as well", async ({ page, hasTouch }) => {
+  await openAtlas(page);
+  const london = await findNeighbour(page, "Paris");
+  // On the tower of Big Ben. It stands aside, to leave room for the Eiffel Tower.
+  const tower = { x: london.x - 26, y: london.y - 55 };
+  const colourOfTower = async () => (await look(page, { places: [tower] })).colours[0] ?? [0, 0, 0];
+  const [red, , blue] = await colourOfTower();
+  expect(red - blue).toBeGreaterThan(40);
+  if (hasTouch) await page.touchscreen.tap(tower.x, tower.y);
+  else await page.mouse.click(tower.x, tower.y);
+  await expect(page.getByRole("heading", { level: 2 })).toHaveText("London");
+
+  // It goes together with its city.
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Wishlist", exact: true }).click();
+  await openByName(page, "Paris");
+  await expectDotInPlace(page);
+  expect(await dots(page)).toHaveLength(1);
+  expect(Math.abs(((await colourOfTower())[0] ?? 0) - red)).toBeGreaterThan(40);
+});
 
 test("brings the row of a city that is chosen on the globe into view", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 420 });
@@ -376,15 +410,16 @@ test("does not open a city when the globe is only dragged or the sea is clicked"
   await page.mouse.move(london.x - 60, london.y - 90, { steps: 5 });
   await page.mouse.move(london.x, london.y, { steps: 5 });
   await page.mouse.up();
-  await page.mouse.click(london.x - 60, london.y - 40);
+  const sea = (await onScreen(page, [2.35, 48.86]))([-6, 46.5]);
+  await page.mouse.click(sea.x, sea.y);
   await expect(page.getByRole("heading", { level: 2 })).toHaveText("Paris");
 });
 
 test("returns to a city that is chosen again after the globe was moved away", async ({ page }) => {
   await openAtlas(page);
   await choose(page, "Istanbul");
-  await expectDotInTheMiddle(page);
-  const { x, y } = await middleOfFreeSpace(page);
+  await expectDotInPlace(page);
+  const { x, y } = await placeOfChosen(page);
   await page.mouse.move(x, y);
   await page.mouse.down();
   await page.mouse.move(x + 90, y + 60, { steps: 5 });
@@ -397,13 +432,13 @@ test("returns to a city that is chosen again after the globe was moved away", as
   await expectStillness(page);
   expect(await fromWhereItWasLeft()).toBeLessThan(12);
   await choose(page, "Istanbul");
-  await expectDotInTheMiddle(page);
+  await expectDotInPlace(page);
 });
 
 test("shows the whole globe again when the city is closed", async ({ page }) => {
   await openAtlas(page);
   await choose(page, "London");
-  await expectDotInTheMiddle(page);
+  await expectDotInPlace(page);
   await page.keyboard.press("Escape");
   await expect.poll(async () => (await dots(page)).length).toBeGreaterThanOrEqual(5);
 });
@@ -411,9 +446,9 @@ test("shows the whole globe again when the city is closed", async ({ page }) => 
 test("can be zoomed in as far as the Earth looks sharp, with north still up", async ({ page, hasTouch }) => {
   await openAtlas(page);
   await choose(page, "Paris");
-  await expectDotInTheMiddle(page);
+  await expectDotInPlace(page);
   await expectStillness(page);
-  const middle = await middleOfFreeSpace(page);
+  const middle = await placeOfChosen(page);
   /** How far apart London and Paris are, the two dots nearest to the middle, and in which direction. */
   const londonToParis = async () => {
     const nearest = (await dots(page)).sort((a, b) => distance(a, middle) - distance(b, middle)).slice(0, 2);
@@ -531,7 +566,7 @@ test("stays sharp when the window moves to a screen with more pixels", async ({ 
     await devtools.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor, mobile: isMobile });
     // Chrome only tells the page about an imitated screen together with some other change.
     await page.emulateMedia({ colorScheme });
-    await expect(page.locator("canvas")).toHaveAttribute("width", String(width * deviceScaleFactor));
+    await expect(canvasOf(page)).toHaveAttribute("width", String(width * deviceScaleFactor));
   }
 });
 
@@ -553,7 +588,7 @@ test.describe("with movement", () => {
     await expectRest(page);
 
     await choose(page, "Istanbul");
-    await expectDotInTheMiddle(page);
+    await expectDotInPlace(page);
   });
 
   test("opens the city whose name is pressed while the globe turns", async ({ page }) => {
@@ -572,7 +607,7 @@ test.describe("with movement", () => {
   test("finds room for the names in the view to which the globe returns", async ({ page }) => {
     await openAtlas(page);
     await choose(page, "Istanbul");
-    await expectDotInTheMiddle(page);
+    await expectDotInPlace(page);
     await page.keyboard.press("Escape");
     await expect(card(page)).toHaveCount(0);
     await expect.poll(async () => (await dots(page)).length).toBeGreaterThan(4);
@@ -670,7 +705,7 @@ test.describe("with movement", () => {
     await expectRest(page);
     expect((await dots(page)).filter((dot) => distance(dot, { x, y }) < 20)).toEqual([]);
     await page.mouse.up();
-    await expectDotInTheMiddle(page);
+    await expectDotInPlace(page);
   });
 });
 
@@ -678,7 +713,7 @@ test.describe("when the browser takes the graphics away", () => {
   // The app does add it again, as the end of the test shows.
   test.use({
     expectedConsole: [
-      /^warning: Custom layer with id '(earth|scenery|routes)' cannot be restored .* You will need to re-add it/,
+      /^warning: Custom layer with id '(earth|rivers|scenery|landmarks|routes)' cannot be restored .* You will need to re-add it/,
     ],
   });
 
@@ -686,8 +721,8 @@ test.describe("when the browser takes the graphics away", () => {
     const radius = radiusAtCity(page);
     await openAtlas(page);
     await choose(page, "Istanbul");
-    await expectDotInTheMiddle(page);
-    const graphics = await page.locator("canvas").evaluateHandle((canvas: HTMLCanvasElement) => {
+    await expectDotInPlace(page);
+    const graphics = await canvasOf(page).evaluateHandle((canvas: HTMLCanvasElement) => {
       const extension = canvas.getContext("webgl2")?.getExtension("WEBGL_lose_context");
       extension?.loseContext();
       return extension;
@@ -697,13 +732,25 @@ test.describe("when the browser takes the graphics away", () => {
     await page.setViewportSize({ width: 1100, height: 700 });
     await graphics.evaluate((extension) => extension?.restoreContext());
     await expect(page.getByText(/^Your browser has paused the globe/)).toHaveCount(0);
-    await expectDotInTheMiddle(page);
-    const { biscay, spain } = await coloursOf(page, { biscay: [-6, 45.5], spain: [-4, 40] }, [2.35, 48.86], radius);
+    await expectDotInPlace(page, radius);
+    const places: Record<"biscay" | "spain", Place> = { biscay: [-6, 45.5], spain: [-4, 40] };
+    const { biscay, spain } = await coloursOf(page, 3, places, [2.35, 48.86], radius);
     expect(biscay.blue - biscay.red).toBeGreaterThan(30);
     expect(spain.red - spain.blue).toBeGreaterThan(15);
     const { line, planes } = await look(page);
     expect(line).toBeGreaterThan(200);
     expect(planes).toHaveLength(1);
+  });
+});
+
+test.describe("when the finer coasts do not load", () => {
+  test.use({ expectedConsole: [/^warning: The coasts could not be loaded in detail|^error: Failed to load resource/] });
+
+  test("shows the globe without them", async ({ page }) => {
+    await page.route(/coast-\d.*\.avif/, (route) => route.fulfill({ status: 404, body: "" }));
+    await openAtlas(page);
+    await choose(page, "Paris");
+    await expectDotInPlace(page);
   });
 });
 
@@ -716,7 +763,7 @@ test.describe("when the globe cannot be shown", () => {
 
   async function expectNoticeAndList(page: Page, notice: RegExp) {
     await expect(page.getByText(notice)).toBeVisible();
-    await expect(page.locator("canvas")).toBeHidden();
+    await expect(canvasOf(page)).toBeHidden();
     await choose(page, "Istanbul");
     await expect(page.getByText("Rated 5 out of 5")).toBeVisible();
   }
@@ -733,6 +780,8 @@ test.describe("when the globe cannot be shown", () => {
     });
     await page.goto("./");
     await expectNoticeAndList(page, /^This browser cannot draw the globe/);
+    // Nor can it draw the landmark in the panel.
+    await expect(card(page).locator("canvas")).toHaveCount(0);
   });
 
   test("explains that a part of it did not load", async ({ page, baseURL }) => {
@@ -748,7 +797,7 @@ test.describe("when the globe cannot be shown", () => {
   });
 
   test("explains that the maps of the Earth did not load", async ({ page }) => {
-    await page.route(/toy-.*\.avif/, (route) => route.fulfill({ status: 404, body: "" }));
+    await page.route(/(coast|ground)[.-].*\.avif/, (route) => route.fulfill({ status: 404, body: "" }));
     await page.goto("./");
     await expectNoticeAndList(page, /^The globe could not be loaded/);
   });

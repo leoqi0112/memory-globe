@@ -7,6 +7,8 @@ import { Band } from "./band";
 import { CityLinks } from "./city-links";
 import { DossierSections } from "./dossier-sections";
 import { Journal } from "./journal";
+import { longestWordIn } from "./letters";
+import { Portrait } from "./portrait";
 import { TripLine } from "./trip-line";
 
 type Props = {
@@ -22,20 +24,20 @@ export function CityPlate({ entry, trips, change, worth }: Props) {
   const { city, stops, visits, wished, planned: isPlanned } = entry;
   const dossier = DOSSIERS.get(city.id);
   const place = formatPlace(city);
-  const longestWord = Math.max(...city.name.split(/[\s-]/).map((word) => word.length));
   const planned = stops.filter(({ trip }) => trip.status === "planned");
 
   return (
-    <article className="@container">
+    // In a narrow window, the picture moves aside for a very long name.
+    <article
+      style={{ "--longest": longestWordIn(city.name) } as CSSProperties}
+      className="@container [--aside:clamp(0rem,var(--longest)*1.125rem+11.25rem-100cqi,2.5rem)]"
+    >
       <Band
         colour={visits.length > 0 ? "visited" : wished ? "wished" : isPlanned ? "planned" : "none"}
-        icon={isPlanned && visits.length === 0 && !wished ? "plane" : "city"}
+        picture={<Portrait key={city.id} city={city} />}
       >
         {/* As large as the space allows, but small enough to keep the longest word of the name on one line. */}
-        <h2
-          style={{ "--longest": longestWord } as CSSProperties}
-          className="display wrap-anywhere pr-14 text-balance text-[clamp(1rem,min(12cqi,16dvh,(140cqi-8.4rem)/var(--longest)),3.25rem)] leading-[1.05]"
-        >
+        <h2 className="display wrap-anywhere text-balance text-[clamp(0.875rem,min(12cqi,16dvh,(100cqi-11.25rem+var(--aside))/var(--longest)),3.25rem)] leading-[1.05]">
           {city.name}
         </h2>
         <p className="mt-1.5 flex flex-wrap gap-x-4 font-bold text-sm tabular-nums">

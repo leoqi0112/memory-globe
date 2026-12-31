@@ -1525,15 +1525,15 @@ THIS SOFTWARE.
 Natural Earth
 ====================================================================================================
 
-The coasts and lakes are made with Natural Earth (https://www.naturalearthdata.com), which is in the public domain.
+The coasts, lakes and rivers are made with Natural Earth (https://www.naturalearthdata.com), which is in the public domain.
 
 ====================================================================================================
 ETOPO 2022
 ====================================================================================================
 
-The heights that decide where the mountains stand come from: NOAA National Centers for Environmental Information. 2022:
-ETOPO 2022 15 Arc-Second Global Relief Model. https://doi.org/10.25921/fd45-gt74. They are in the public domain under
-CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/), and not to be used for navigation.
+The heights and depths that decide where the mountains stand and how blue the sea is come from: NOAA National Centers for
+Environmental Information. 2022: ETOPO 2022 15 Arc-Second Global Relief Model. https://doi.org/10.25921/fd45-gt74. They are
+in the public domain under CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/), and not to be used for navigation.
 
 ====================================================================================================
 Blue Marble: Next Generation

@@ -19,6 +19,7 @@ export function FilterBar({ filter: chosen, onFilter }: Props) {
           key={filter}
           mark={mark}
           isPressed={filter === chosen}
+          size="size-6 @max-[22.5rem]:size-5"
           onClick={() => onFilter(filter === chosen ? null : filter)}
           className="h-10 gap-1.5 @max-[22.5rem]:gap-1 px-2 @max-[22.5rem]:px-0.5 @max-[22.5rem]:text-[0.8125rem] lg:h-9"
         >

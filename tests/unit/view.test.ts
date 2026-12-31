@@ -4,7 +4,6 @@ import type { Stop } from "@/domain/trip";
 import { type Leg, pointOn, routesOf } from "@/features/globe/routes";
 import { type Place, SIGHT, type Vector, vectorOf } from "@/features/globe/sphere";
 import {
-  cameraHeight,
   distanceTo,
   facesCamera,
   inPicture,
@@ -19,6 +18,7 @@ import {
   zoomForRadius,
 } from "@/features/globe/view";
 import { aTrip } from "./records";
+import { viewOf as viewIn } from "./views";
 
 describe("the size of the globe", () => {
   it("is the same for the same radius at every latitude, although the zoom is not", () => {
@@ -59,11 +59,8 @@ describe("which side of the globe a place is on", () => {
   });
 });
 
-/** How a globe of this radius is seen from above a place, in a window that is 900 pixels high. */
-const viewOf = (centre: Place, size: number) => ({
-  ...{ x: 700, y: 450, size, radius: outlineOf(size, 900) },
-  ...{ camera: vectorOf(centre), height: cameraHeight(size, 900) },
-});
+/** How a globe of this radius is seen from above a place, a little to the left of the middle of the window. */
+const viewOf = (centre: Place, size: number) => viewIn(centre, size, 700);
 
 describe("where a place appears", () => {
   const cairo = { lng: 31.24, lat: 30.04 };
