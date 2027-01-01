@@ -21,6 +21,9 @@ export function highlightMapLink({ name, mapQuery }: Highlight, city: City): str
   return mapLink(mapQuery ?? `${name}, ${city.name}`);
 }
 
+/** Whatever a plan names in a city, which can also be something of a kind, such as "bookshop". */
+export const placeMapLink = (place: string, city: City) => mapLink(`${place}, ${inWords(city)}`);
+
 export const michelinLink = (path: string) => `https://guide.michelin.com${path}`;
 export const openLibraryLink = (work: `OL${number}W`) => `https://openlibrary.org/works/${work}`;
 export const tmdbLink = (kind: "movie" | "tv", id: number) => `https://www.themoviedb.org/${kind}/${id}`;

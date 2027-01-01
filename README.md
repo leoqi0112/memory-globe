@@ -1,7 +1,7 @@
 # Memory Globe
 
-An atlas of where you have been and where you want to go, which plays like a game. It keeps everything in your own browser
-and sends nothing away.
+An atlas of where you have been and where you want to go, which plays like a game. It keeps everything in your own browser.
+What you record only leaves it when you ask Claude to plan a trip or to write about one, or export it yourself.
 
 It begins with twelve cities and some sample travels on a cartoon Earth, and flies to the city you choose. Each city stands
 there as a small 3D model: the Eiffel Tower for Paris, the Blue Mosque for Istanbul. A little plane draws the route of each
@@ -47,6 +47,39 @@ all of its cities, so they count as visited. A planned one has a link to the dir
 Click the line of a trip on the globe to open it. Where a trip leads so far around the Earth that no side of the globe
 shows all of it, the camera goes along with the plane.
 
+## Have the days planned
+
+Open a planned trip and press Plan the days. The Trip Architect asks how long you will be away, how much you want to do in a
+day and what you like. It shares out the days between your stops and fills them. You see the result below each stop and on
+the globe before you decide whether to keep it, to adjust your wishes or to discard it. Open a day to read about it, and the
+globe flies there. The plan stays with the trip until you remove it or have another one made.
+
+## Have the story written
+
+Open a completed trip and press Write the story. The Trip Historian turns the dates, stars and notes of the trip into a
+story with its highlights, which you can copy or save as a Markdown file. What it was made from stands right below it.
+
+## Let Claude do both
+
+Without access to Claude you get samples, and they are labelled as such. The app itself puts a plan together from its own
+list of places, or a story from your own words, without any AI.
+
+For more than that, the app on your own computer needs an account at the [Claude Console](https://platform.claude.com),
+which pays for every request. Sign in once and start the app again:
+
+```sh
+ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart
+```
+
+A key can also stand in a file called `.env.local`, which is never committed. `.env.example` shows how.
+
+- Claude gets to see only what a request needs, and only when you press the button. For a plan, that is the stops, the first
+  day, your wishes and the notes of the trip. For a story, it is the name, the dates, the stops, the stars and the notes.
+- The app asks Claude Opus 5.6. That model needs an account whose data Anthropic may keep for 30 days. Should its safety
+  checks decline a request, another Claude model answers.
+- When a request fails, the app says why. It never gives you a sample instead.
+- To see the samples although there is access to Claude, start the app with `MEMORY_GLOBE_AI=sample npm run dev`.
+
 ## Look back
 
 Timeline lists your years with their cities and completed trips. Choose a year to see it on the globe, or let all of them
@@ -69,32 +102,36 @@ your phone and your computer each have their own atlas, and so do the app on you
 the same browser. An exported file carries one to the other. Browsers store data per address, so other sites published from
 the same GitHub account can read what is stored here.
 
-GitHub Pages only serves files. Anything that needs a server, as live AI requests will, works only in the app on your own
-computer.
+GitHub Pages only serves files, and asking Claude needs a server. So the published site only has the samples.
 
 ## Check it
 
 ```sh
 npm run typecheck
 npm run lint
-npm run test           # rules and storage
+npm run test           # rules, storage and what the app says to Claude
 npm run test:browser   # builds the app, then tests it in Chrome at desktop and phone size
 
 BASE_URL=https://leoqi0112.github.io/memory-globe/ npm run test:browser   # tests the published site
 ```
 
+No test ever asks Claude. They answer in its place, so they cost nothing.
+
 ## Find your way around
 
-| Folder               | What it holds                                                                             |
-| -------------------- | ----------------------------------------------------------------------------------------- |
-| `src/domain`         | What a city, visit, trip and wish are, their rules, and those of the game. No screens.    |
-| `src/data`           | The curated cities, what the app says about them, the sample travels, and all the places. |
-| `src/culture`        | `CultureSource`, the one interface that books, films and series come through.             |
-| `src/storage`        | `AtlasRepository`, the one interface the app saves through, its engines, and backups.     |
-| `src/features/atlas` | The screens and the state behind them.                                                    |
-| `src/features/globe` | The Earth, all landmarks, the routes, and where the camera and the planes go.             |
-| `app`                | The page, its fonts, its colours and its layout.                                          |
-| `scripts`            | Make the maps of the Earth and the list of places. Only needed to change these.           |
+| Folder                    | What it holds                                                                             |
+| ------------------------- | ----------------------------------------------------------------------------------------- |
+| `src/domain`              | What a city, visit, trip and wish are, their rules, and those of the game. No screens.    |
+| `src/data`                | The curated cities, what the app says about them, the sample travels, and all the places. |
+| `src/culture`             | `CultureSource`, the one interface that books, films and series come through.             |
+| `src/storage`             | `AtlasRepository`, the one interface the app saves through, its engines, and backups.     |
+| `src/ai`                  | What both assistants are asked, how their answers are checked, and the samples.           |
+| `src/features/atlas`      | The screens and the state behind them.                                                    |
+| `src/features/assistants` | The screens of the Trip Architect and the Trip Historian, and the work they are doing.    |
+| `src/features/globe`      | The Earth, all landmarks, the routes, and where the camera and the planes go.             |
+| `app`                     | The page, its fonts, its colours and its layout.                                          |
+| `app/api`                 | The small server that asks Claude. It only answers to the app on the same computer.       |
+| `scripts`                 | Make the maps of the Earth and the list of places. Only needed to change these.           |
 
 The globe is a cartoon of the real Earth. Its coasts, lakes and rivers come from
 [Natural Earth](https://www.naturalearthdata.com), and have been made rounder. Mountains stand and the sea is deep where
@@ -112,15 +149,18 @@ The list of places is part of it too. It comes from Natural Earth and [Wikidata]
 anyone may use freely. The search puts those places first that the most languages of Wikipedia and Wikivoyage have a page
 about.
 
-The app itself asks no other site for anything. Links to Google Maps, the Michelin Guide, Open Library and TMDB open in a
-new tab, and only when you follow them.
+Apart from Claude, the app asks no other site for anything. Links to Google Maps, the Michelin Guide, Open Library and TMDB
+open in a new tab, and only when you follow them.
 
 After changing the sample travels, clear the browser's data for the address you use to see the new ones.
 
 What the app says about the twelve cities was checked in the month that `src/data/dossiers.ts` names. Restaurants and
 hotels close, so check them again from time to time. To take books, films and series from a public API instead, implement
-`CultureSource` and name it in `src/features/atlas/use-works.ts`. The screens already wait for an answer, and do without
+`CultureSource` and name it in `src/culture/source.ts`. The screens already wait for an answer, and do without
 one if none comes.
+
+What Claude is told to do is in `src/ai/prompts.ts`, and which model does it in `src/ai/claude.ts`. The app checks every
+answer before you see it: a plan has to have all its days and stops, and a story a chapter for each stop with a note.
 
 To keep journals in a database instead, implement `AtlasRepository`, add it to the list in
 `tests/unit/repository.test.ts`, which every implementation has to pass, and return it from

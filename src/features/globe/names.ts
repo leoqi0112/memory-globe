@@ -10,6 +10,10 @@ import { type Frame, locate, type Point, piecesOf, type Viewpoint } from "./view
 export const FONT = ["Paytone One", "Nunito"];
 /** The size of the letters in pixels. */
 export const LETTERS = 15;
+/** The same for what stands in a second line below some of the names, compared with the first. */
+export const SECOND_LINE = 0.8;
+/** How high a line is, in letters. That leaves room for the tail of a y above the dark edge of the second line. */
+export const LINE_HEIGHT = 1.15;
 /** Their dark edge makes a name a little larger on all sides. */
 const EDGE = 2.5;
 /**
@@ -82,8 +86,16 @@ export function squaresUnder(legs: Leg[], view: Viewpoint, { width, height }: Fr
   return squares;
 }
 
-/** The mark of a city and its name: how long that is in pixels, or 0 without one, and whether there is a ring around it. */
-export type Label = { city: City; length: number; isChosen: boolean };
+/** The mark of a city and its name. */
+export type Label = {
+  city: City;
+  /** How long the name is in pixels, or 0 without one. */
+  length: number;
+  /** Whether there is a second line below it. */
+  isDouble?: boolean;
+  /** Whether there is a ring around the token. */
+  isChosen: boolean;
+};
 
 const around = ({ x, y }: Point, width: number, height: number): Box => ({
   ...{ left: x - width / 2, right: x + width / 2 },
@@ -92,10 +104,11 @@ const around = ({ x, y }: Point, width: number, height: number): Box => ({
 
 const areApart = (a: Box, b: Box) => a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top;
 
-function rectOfName(token: Point, { across, down }: Side, { length, isChosen }: Label): Box {
+function rectOfName(token: Point, { across, down }: Side, { length, isDouble, isChosen }: Label): Box {
   const distance = (isChosen ? DISTANCE_WHEN_CHOSEN : DISTANCE) * LETTERS;
-  const middle = { x: token.x + across * (distance + length / 2), y: token.y + down * (distance + LETTERS / 2) };
-  return around(middle, length + 2 * EDGE, LETTERS + 2 * EDGE);
+  const height = LETTERS * (isDouble ? 1 + LINE_HEIGHT * SECOND_LINE : 1);
+  const middle = { x: token.x + across * (distance + length / 2), y: token.y + down * (distance + height / 2) };
+  return around(middle, length + 2 * EDGE, height + 2 * EDGE);
 }
 
 /** Whether no window covers any of it. */

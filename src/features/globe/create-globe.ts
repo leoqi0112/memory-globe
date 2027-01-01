@@ -10,7 +10,16 @@ import { landmarkLayer } from "./landmark-layer";
 import { modelFor } from "./landmarks";
 import { mapStyle } from "./map-style";
 import { drawPicture, PIXEL_RATIO, type Token, tokenOf } from "./marks";
-import { FONT, type Label, LETTERS, sidesAtRest, sidesInPassing, sidesInSight, squaresUnder } from "./names";
+import {
+  FONT,
+  type Label,
+  LETTERS,
+  SECOND_LINE,
+  sidesAtRest,
+  sidesInPassing,
+  sidesInSight,
+  squaresUnder,
+} from "./names";
 import { advance, isMoving, land, type Plane, planesFor, sightOf, takeOff, visit } from "./planes";
 import { riverLayer } from "./river-layer";
 import { routeLayer } from "./route-layer";
@@ -44,6 +53,8 @@ export type Mark = {
   planned: boolean;
   /** Which stops of the chosen trip it is, such as "1, 4". They stand before its name. */
   numbers?: string;
+  /** When someone will be there, such as "Days 1–3". That stands below its name. */
+  days?: string;
   /** Only a small token, without its name. */
   isSmall?: boolean;
 };
@@ -277,7 +288,7 @@ export function createGlobe(
   async function draw() {
     const marked = marks;
     // Names are drawn once and then kept, so their letters have to be there first. The markers do not wait for them.
-    const letters = `0123456789, ${marked.map(({ city }) => city.name).join("")}`;
+    const letters = `0123456789, ${marked.map(({ city, days = "" }) => city.name + days).join("")}`;
     if (!document.fonts.check(NAMES_FONT, letters)) put(marked, false);
     await document.fonts.load(NAMES_FONT, letters).catch(() => []);
     if (marked === marks) put(marked, true);
@@ -303,9 +314,12 @@ export function createGlobe(
     const landmarks = rest ? standsFor(wanted, rest).flatMap(boxesOf) : [];
     const labels = marked
       .map((mark) => {
-        const name = named && !mark.isSmall ? [mark.numbers, mark.city.name].filter(Boolean).join(" ") : "";
+        const hasName = named && !mark.isSmall;
+        const name = hasName ? [mark.numbers, mark.city.name].filter(Boolean).join(" ") : "";
+        const below = (hasName && mark.days) || "";
+        const length = Math.max(lengthOf(name), SECOND_LINE * lengthOf(below));
         const isChosen = mark.city.id === chosen;
-        return { ...mark, name, length: name ? lengthOf(name) : 0, isChosen, rank: isChosen ? 0 : rankOf(mark) };
+        return { ...mark, name, below, length, isDouble: below !== "", isChosen, rank: isChosen ? 0 : rankOf(mark) };
       })
       .toSorted((a, b) => a.rank - b.rank);
     const sides = rest && sidesAtRest(labels, squaresUnder(legs, rest, frame), rest, frame, landmarks);
@@ -316,7 +330,7 @@ export function createGlobe(
       return sidesInSight(sidesInPassing(label, squaresUnder(own, view, frame), view), label, viewpoint(), frame);
     };
     const features = labels.map((label) => {
-      const { city, name, rank, isChosen, isSmall } = label;
+      const { city, name, below, rank, isChosen, isSmall } = label;
       const token: Token = isSmall ? "past" : tokenOf(label);
       const at = sides?.get(city.id);
       const passing = sides ? "" : inPassing(label);
@@ -327,6 +341,7 @@ export function createGlobe(
         properties: {
           ...{ id: city.id, token, rank, chosen: isChosen },
           name: isWhole ? name : "",
+          below: isWhole && below ? `\n${below}` : "",
           sides: at?.side ?? (passing || "right"),
         },
         geometry: { type: "Point" as const, coordinates: [city.lng, city.lat] },

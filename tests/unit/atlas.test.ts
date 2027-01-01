@@ -15,7 +15,7 @@ import {
 } from "@/domain/atlas";
 import { City, formatCoordinates } from "@/domain/city";
 import { CityId, newId, VisitId } from "@/domain/ids";
-import { findStop, Trip } from "@/domain/trip";
+import { findStop, type Stop, Trip } from "@/domain/trip";
 import { Visit } from "@/domain/visit";
 import { aCity, aTrip, aVisit, aWish, EMPTY } from "./records";
 
@@ -123,7 +123,7 @@ describe("the index", () => {
       ...EMPTY,
       visits: [aVisit(), aVisit({ id: "visit-2", cityId: "Q404" })],
       wishes: [aWish({ cityId: "Q404" }), aWish({ cityId: "Q90" })],
-      trips: [aTrip(), aTrip({ id: "trip-2", stops: [{ id: "stop-9", cityId: "Q404" }] })],
+      trips: [aTrip(), aTrip({ id: "trip-2", stops: [{ id: "stop-9", cityId: "Q404", days: [] }] })],
     };
     expect(countWithoutCity(atlas, buildIndex(CURATED_CITIES, atlas))).toBe(3);
   });
@@ -131,9 +131,9 @@ describe("the index", () => {
   it("lists a city twice for a trip that passes through it twice", () => {
     const trip = aTrip({
       stops: [
-        { id: "stop-1", cityId: "Q90" },
-        { id: "stop-2", cityId: "Q84" },
-        { id: "stop-3", cityId: "Q90" },
+        { id: "stop-1", cityId: "Q90", days: [] },
+        { id: "stop-2", cityId: "Q84", days: [] },
+        { id: "stop-3", cityId: "Q90", days: [] },
       ],
     });
     expect(entry({ ...EMPTY, trips: [trip] }, "Q90").stops.map(({ position }) => position)).toEqual([1, 3]);
@@ -188,7 +188,7 @@ describe("a trip that was made", () => {
     ["is all but empty", { start: null, end: null, note: " ", rating: null }, true],
     ["belongs to another trip", { start: "2024-10-07", stopId: "stop-9" as const }, false],
   ])("knows whether a visit that %s is the same one", (_, change, isSame) => {
-    const other = made({ id: "trip-2", start: null, end: null, stops: [{ id: "stop-9", cityId: "Q90" }] });
+    const other = made({ id: "trip-2", start: null, end: null, stops: [{ id: "stop-9", cityId: "Q90", days: [] }] });
     const visit = aVisit({ note: "Rain", ...change });
     const { visits } = inParis([visit], made(), ...(visit.stopId ? [other] : []));
     expect(visits.map(({ id, stopId }) => [id, stopId])).toEqual(
@@ -204,9 +204,9 @@ describe("a trip that was made", () => {
   it("matches the visits to its stops in order when it comes through a city twice", () => {
     const trip = made({
       stops: [
-        { id: "stop-1", cityId: "Q90" },
-        { id: "stop-2", cityId: "Q84" },
-        { id: "stop-3", cityId: "Q90" },
+        { id: "stop-1", cityId: "Q90", days: [] },
+        { id: "stop-2", cityId: "Q84", days: [] },
+        { id: "stop-3", cityId: "Q90", days: [] },
       ],
     });
     const visits = [aVisit({ id: "visit-b", start: "2024-10-20" }), aVisit({ id: "visit-a", start: "2024-10-05" })];
@@ -241,7 +241,7 @@ describe("a city that is not in the atlas", () => {
     expect(isFree({ visits: [aVisit()], wishes: [aWish({ cityId: "Q90" })], trips: [aTrip()] })).toBe(true);
     expect(isFree({ visits: [aVisit({ cityId: kyoto.id })] })).toBe(false);
     expect(isFree({ wishes: [aWish()] })).toBe(false);
-    expect(isFree({ trips: [aTrip({ stops: [{ id: "stop-1", cityId: kyoto.id }] })] })).toBe(false);
+    expect(isFree({ trips: [aTrip({ stops: [{ id: "stop-1", cityId: kyoto.id, days: [] }] })] })).toBe(false);
   });
 });
 
@@ -269,7 +269,7 @@ describe("a filter", () => {
 });
 
 describe("the link from a visit to a trip stop", () => {
-  const trip = aTrip({ stops: [{ id: "stop-1", cityId: "Q90" }] });
+  const trip = aTrip({ stops: [{ id: "stop-1", cityId: "Q90", days: [] }] });
 
   it("resolves to the trip and the position in it", () => {
     expect(findStop(aVisit({ stopId: "stop-1" }), [trip])).toEqual({ trip, position: 1 });
@@ -294,7 +294,7 @@ describe("records that break the rules", () => {
   });
 
   it("refuses a trip that ends before it starts, repeats a stop id, or has no name", () => {
-    const stop = { id: "stop-1", cityId: "Q90" } as const;
+    const [stop] = aTrip().stops as [Stop];
     expect(Trip.safeParse(aTrip({ start: "2024-10-07", end: "2024-10-04" })).success).toBe(false);
     expect(Trip.safeParse(aTrip({ stops: [stop, stop] })).success).toBe(false);
     expect(Trip.safeParse(aTrip({ name: "  " })).success).toBe(false);

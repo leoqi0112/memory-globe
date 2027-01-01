@@ -18,8 +18,12 @@ const visits = (page: Page) => card(page).getByRole("list", { name: "Visits" }).
 const from = (page: Page, name: string) => card(page).getByRole("group", { name: "From" }).getByLabel(name);
 const until = (page: Page, name: string) => card(page).getByRole("group", { name: "Until" }).getByLabel(name);
 const note = (page: Page) => card(page).getByLabel("Note");
-const rate = (page: Page, rating: string) =>
-  card(page).getByRole("group", { name: "Rating" }).locator("label", { hasText: rating }).click();
+async function rate(page: Page, rating: string) {
+  const star = card(page).getByRole("group", { name: "Rating" }).locator("label", { hasText: rating });
+  // On a phone the panel grows once someone scrolls in it. A person sees that before they press, but a test is faster.
+  await star.scrollIntoViewIfNeeded();
+  await star.click();
+}
 
 /** What the list says about a city. On a phone, an open city hides it. */
 const expectRow = (page: Page, text: string) =>
@@ -476,7 +480,7 @@ test("exports what someone has recorded, and brings it into another atlas", asyn
   expect(download.suggestedFilename()).toMatch(/^memory-globe-\d{4}-\d\d-\d\d\.json$/);
   const path = await download.path();
   expect(JSON.parse(await readFile(path, "utf8"))).toMatchObject({
-    ...{ app: "Memory Globe", format: 1, cities: [{ name: "Kyoto" }], trips: [], wishes: [] },
+    ...{ app: "Memory Globe", format: 2, cities: [{ name: "Kyoto" }], trips: [], wishes: [] },
     visits: [{ note: "Moss after rain." }, { note: "From another time." }],
   });
 
@@ -519,7 +523,7 @@ test("refuses files that it cannot understand", async ({ page }) => {
   const end = await endOfList(page);
   for (const [name, text, answer] of [
     ["diary.json", "Dear diary", "“diary.json” is not an atlas from Memory Globe."],
-    ["later.json", '{"app":"Memory Globe","format":2}', "“later.json” comes from a newer version of Memory Globe."],
+    ["later.json", '{"app":"Memory Globe","format":3}', "“later.json” comes from a newer version of Memory Globe."],
   ] as const) {
     await importFile(page, name, Buffer.from(text));
     await expect(end.getByText(answer)).toBeVisible();

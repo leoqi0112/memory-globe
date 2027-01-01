@@ -4,8 +4,8 @@ import { SAMPLE_ATLAS } from "@/data/samples";
 import type { Atlas } from "@/domain/atlas";
 import { applied, type Change, perKind, put, renewed, take } from "@/domain/changes";
 import type { City } from "@/domain/city";
-import { type CityId, newId, type TripId } from "@/domain/ids";
-import { findStop, isEmptyTrip, MOST_STOPS, newTrip, rerouted, type Stop, type Trip } from "@/domain/trip";
+import type { CityId, TripId } from "@/domain/ids";
+import { findStop, isEmptyTrip, MOST_STOPS, newStop, newTrip, rerouted, type Trip } from "@/domain/trip";
 import { isBlank, type Visit } from "@/domain/visit";
 import { isFromNewerVersion, NewerAtlasError, openStorage } from "@/storage/open-storage";
 import type { AtlasRepository, LoadedAtlas } from "@/storage/repository";
@@ -145,9 +145,8 @@ export const useAtlas = create<AtlasState>()((set, get) => {
   function addStop(trip: Trip, city: City) {
     // The second click of a double click would add the same city again.
     if (trip.stops.at(-1)?.cityId === city.id || trip.stops.length === MOST_STOPS) return;
-    const stop: Stop = { id: newId("stop"), cityId: city.id };
     const nameOf = (id: CityId) => (id === city.id ? city.name : nameIn(get().atlas)(id));
-    change([...adding(city), put("trips", own(rerouted(trip, [...trip.stops, stop], nameOf)))]);
+    change([...adding(city), put("trips", own(rerouted(trip, [...trip.stops, newStop(city.id)], nameOf)))]);
   }
 
   return {

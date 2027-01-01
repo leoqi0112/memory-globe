@@ -16,8 +16,13 @@ import {
   shareOfSamples,
 } from "@/domain/atlas";
 import type { City } from "@/domain/city";
+import type { CityId } from "@/domain/ids";
 import { progressOf, worthOf } from "@/domain/progress";
 import { timelineOf } from "@/domain/timeline";
+import type { Trip } from "@/domain/trip";
+import { AssistantBar } from "../assistants/assistant-bar";
+import { JobNews } from "../assistants/job-news";
+import { useJobs } from "../assistants/jobs";
 import type { Aim } from "../globe/create-globe";
 import { Globe } from "../globe/globe";
 import { type AtlasState, chosenTrip, nameIn, type Selection, useAtlas } from "./atlas-store";
@@ -72,12 +77,23 @@ export function AtlasShell() {
     () => own ?? (selection?.city ? entryOf(selection.city, atlas) : null),
     [own, selection, atlas],
   );
-  const trip = chosenTrip({ selection, atlas });
+  const chosen = chosenTrip({ selection, atlas });
+  const job = useJobs(({ jobs }) => chosen && jobs[chosen.id]) ?? undefined;
+  // What an assistant has just made is shown as if it was part of the trip already, also on the globe.
+  const trip = useMemo(() => (chosen && job?.step.at === "done" ? job.step.finish(chosen) : chosen), [chosen, job]);
+  const trips = useMemo(
+    () => (trip === chosen ? atlas.trips : atlas.trips.map((one) => (one === chosen && trip ? trip : one))),
+    [atlas.trips, chosen, trip],
+  );
 
   const { marks, shown } = useMemo(() => {
     const past = scene && timeline.years.filter(({ year }) => year <= scene.year);
-    return pictureOf({ ...{ view, filter, entries, isEditing, trip, past }, trips: atlas.trips, city: selected });
-  }, [view, filter, entries, atlas.trips, selected, trip, isEditing, timeline, scene]);
+    return pictureOf({ ...{ view, filter, entries, isEditing, trip, past, trips }, city: selected });
+  }, [view, filter, entries, trips, selected, trip, isEditing, timeline, scene]);
+
+  /** The city where the day is spent that someone has just opened in the plan. It counts until they turn elsewhere. */
+  const [read, setRead] = useState<{ city: CityId; in: Trip; during: Selection } | null>(null);
+  const readCity = read?.in === trip && read?.during === selection ? read?.city : null;
 
   // The stops that the camera has to show: all of them, or for someone who puts a trip together, the one they have just
   // added. As text, because that stays the same while they write about it.
@@ -91,8 +107,10 @@ export function AtlasShell() {
     const stops = ahead?.split(" ").flatMap((id) => cities.find((city) => city.id === id) ?? []) ?? [];
     const [stop] = stops;
     if (!stop) return null;
-    return selection.isEditing ? { inSight: stop } : { cities: stops, trips: [selection.trip.id], isFar: false };
-  }, [selection, ahead, cities, scene]);
+    if (selection.isEditing) return { inSight: stop };
+    const place = stops.find(({ id }) => id === readCity);
+    return place ? { city: place } : { cities: stops, trips: [selection.trip.id], isFar: false };
+  }, [selection, ahead, cities, scene, readCity]);
 
   const field = useRef<HTMLInputElement>(null);
   const results = useRef<HTMLDivElement>(null);
@@ -111,6 +129,18 @@ export function AtlasShell() {
       (document.getElementById(rowId(lastId.current)) ?? tabStop(list.current))?.focus();
     lastId.current = selection?.city?.id ?? selection?.trip?.id;
   }, [selection]);
+
+  // What an assistant has to say next begins at the top as well.
+  const step = job?.step.at;
+  const lastStep = useRef(step);
+  useEffect(() => {
+    if (lastStep.current === step) return;
+    lastStep.current = step;
+    panel.current?.scrollTo(0, 0);
+    // In a low window, the name of the trip takes up all the room.
+    const card = panel.current?.querySelector<HTMLElement>("[data-part=assistant]");
+    if (card && panel.current && card.offsetTop > panel.current.clientHeight / 2) card.scrollIntoView();
+  }, [step]);
 
   // The notice about unsaved changes takes its buttons with it.
   const wasUnsaved = useRef(isUnsaved);
@@ -250,6 +280,7 @@ export function AtlasShell() {
               {view === "trips" && (
                 <TripIndex
                   trips={atlas.trips}
+                  entries={entries}
                   nameOf={nameOf}
                   selectedId={trip?.id ?? null}
                   onLeave={() => field.current?.focus()}
@@ -286,6 +317,7 @@ export function AtlasShell() {
       <p role="status" className="sr-only">
         {selected && (own ? selected.city.name : `${selected.city.name}, not in your atlas yet`)}
         {selection?.trip?.name}
+        {job?.step.at === "done" && `, the ${job.kind} is ready`}
         {!selection && scene?.year}
       </p>
 
@@ -293,14 +325,15 @@ export function AtlasShell() {
         <Panel
           ref={panel}
           label={selection.trip ? "Selected trip" : "Selected city"}
-          selection={selection}
+          selection={job?.step.at === "done" ? job.step : selection}
           isCovered={search.isOpen}
           onClose={deselect}
+          foot={trip && job && <AssistantBar {...{ trip, job, entries, nameOf }} />}
         >
           {selected && (
             <CityPlate
               entry={selected}
-              trips={atlas.trips}
+              trips={trips}
               change={changeTo(selected)}
               worth={worthOf(selected.city, progress)}
             />
@@ -308,7 +341,8 @@ export function AtlasShell() {
           {trip && (
             <TripPlate
               key={trip.id}
-              {...{ trip, isEditing, entries, nameOf }}
+              {...{ trip, job, isEditing, entries, nameOf }}
+              onRead={(city) => setRead({ city, in: trip, during: selection })}
               onFind={() => {
                 search.open();
                 field.current?.focus();
@@ -323,8 +357,10 @@ export function AtlasShell() {
         </Panel>
       )}
 
-      <Globe {...{ marks, cities, shown, aim }} trips={atlas.trips} onSelect={pick} onSelectTrip={pickTrip} />
-      <Rewards news={news} />
+      <Globe {...{ marks, cities, trips, shown, aim }} onSelect={pick} onSelectTrip={pickTrip} />
+      <Rewards news={news}>
+        <JobNews trips={atlas.trips} openId={selection?.trip?.id} onOpen={actions.selectTrip} />
+      </Rewards>
       {scene && !selection && (
         // The years of the timeline, as large as the number of a level. For screen readers they are above.
         <p

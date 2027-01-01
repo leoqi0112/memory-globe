@@ -1,5 +1,5 @@
 import { type CityEntry, datesOf } from "./atlas";
-import type { City } from "./city";
+import { type City, distanceBetween } from "./city";
 import { continentOf } from "./continents";
 import { yearsOf } from "./dates";
 import type { Trip } from "./trip";
@@ -162,14 +162,4 @@ function badgesFor(facts: Facts): Badge[] {
     const goal = goals[Math.min(stars, 2)] as number;
     return { id, name, count, stars, goal, unit: goal === 1 ? one : many };
   });
-}
-
-const RAD = Math.PI / 180;
-const EARTH = 6371;
-
-/** The shortest way around the globe, in kilometres. */
-export function distanceBetween(from: Pick<City, "lat" | "lng">, to: Pick<City, "lat" | "lng">): number {
-  const [north, east] = [((to.lat - from.lat) * RAD) / 2, ((to.lng - from.lng) * RAD) / 2];
-  const half = Math.sin(north) ** 2 + Math.cos(from.lat * RAD) * Math.cos(to.lat * RAD) * Math.sin(east) ** 2;
-  return 2 * EARTH * Math.asin(Math.min(1, Math.sqrt(half)));
 }

@@ -5,6 +5,7 @@ import {
   choose,
   expect,
   openByName,
+  openTrip,
   openView,
   plate,
   results,
@@ -13,6 +14,7 @@ import {
   searchField,
   stored,
   test,
+  tooWide,
   withDatabase,
 } from "./fixtures";
 import { look, type Point } from "./look";
@@ -34,13 +36,9 @@ const button = (page: Page, name: string) => plate(page).getByRole("button", { n
 const stops = (page: Page) => plate(page).getByRole("listitem");
 const status = (page: Page, name: "Planned" | "Completed") =>
   plate(page).getByRole("group", { name: "Status" }).getByText(name, { exact: true });
+/** All trips in the list. Below them are the things that the assistants could do. */
+const rows = (page: Page) => page.locator("[data-part=list]").getByRole("list").first().getByRole("listitem");
 const from = (page: Page, name: string) => plate(page).getByRole("group", { name: "From" }).getByLabel(name);
-
-async function openTrip(page: Page, name: string) {
-  await openView(page, "Trips");
-  await rowOf(page, name).click();
-  await expect(heading(page)).toHaveText(name);
-}
 
 async function startTrip(page: Page) {
   await openView(page, "Trips");
@@ -85,7 +83,7 @@ const stopsAt = (cities: string[]) => cities.map((cityId, i) => ({ id: `stop-min
 test("lists the trips, those to come first, and tells about each", async ({ page }) => {
   await openAtlas(page);
   await openView(page, "Trips");
-  await expect(page.locator("[data-part=list]").getByRole("listitem").getByRole("button")).toHaveText([
+  await expect(rows(page).getByRole("button")).toHaveText([
     /^Across the Pacific\s*Planned 2027\s*Seoul, Tokyo, Mexico City, Buenos Aires$/,
     /^London to Cairo\s*Completed 2024\s*London, Paris, Istanbul, Cairo$/,
   ]);
@@ -93,11 +91,12 @@ test("lists the trips, those to come first, and tells about each", async ({ page
   await rowOf(page, "London to Cairo").click();
   await expect(heading(page)).toHaveText("London to Cairo");
   await expect(plate(page).getByText(/^Completed, 4\s–\s21 October 2024$/)).toBeVisible();
+  // Each stop has its dates, how someone liked it, and what they have written about it.
   await expect(stops(page)).toHaveText([
-    /London\s*4\s–\s7 October 2024$/,
-    /Paris\s*7\s–\s11 October 2024$/,
-    /Istanbul\s*11\s–\s16 October 2024$/,
-    /Cairo\s*16\s–\s21 October 2024$/,
+    /London\s*4\s–\s7 October 2024\s*Rated 4 out of 5\s*Two slow days in the British Museum\./,
+    /Paris\s*7\s–\s11 October 2024\s*Rated 4 out of 5\s*Cycled along the Canal Saint-Martin\./,
+    /Istanbul\s*11\s–\s16 October 2024\s*Rated 5 out of 5\s*Took the ferry to Kadıköy/,
+    /Cairo\s*16\s–\s21 October 2024\s*Rated 4 out of 5\s*Giza at opening time/,
   ]);
   await expect(plate(page).getByText(/^Train under the Channel/)).toBeVisible();
   // Whoever has made it knows the way.
@@ -376,7 +375,7 @@ test("leaves nothing behind when someone thinks better of a new trip", async ({ 
   await startTrip(page);
   await page.keyboard.press("Escape");
   await expect(plate(page)).toHaveCount(0);
-  await expect(page.locator("[data-part=list]").getByRole("listitem")).toHaveCount(2);
+  await expect(rows(page)).toHaveCount(2);
   await expect(rowOf(page, "Across the Pacific")).toBeFocused();
 
   await startTrip(page);
@@ -386,7 +385,7 @@ test("leaves nothing behind when someone thinks better of a new trip", async ({ 
   await expect(plate(page)).toHaveCount(0);
   await page.reload();
   await openView(page, "Trips");
-  await expect(page.locator("[data-part=list]").getByRole("listitem")).toHaveCount(2);
+  await expect(rows(page)).toHaveCount(2);
 });
 
 test("closes the search first, then the fields and then the trip", async ({ page, isMobile }) => {
@@ -459,31 +458,21 @@ test("keeps long names in their column, down to the narrowest phones", async ({ 
   for (const width of [320, 390, 844, 1024, 1440]) {
     await page.setViewportSize({ width, height: width === 844 ? 390 : 800 });
     await openAtlas(page);
-    const tooWide = () =>
-      page.evaluate(() =>
-        [...document.querySelectorAll("header, [data-part=list], section[aria-label^='Selected']")].flatMap((part) => {
-          const { left, right } = part.getBoundingClientRect();
-          return [...part.querySelectorAll("*:not(svg *, .sr-only, .band > svg)")]
-            .map((element) => ({ element, box: element.getBoundingClientRect() }))
-            .filter(({ box }) => box.width > 0 && (box.left < left - 0.5 || box.right > right + 0.5))
-            .map(({ element }) => `${element.tagName} ${element.textContent.slice(0, 40)}`);
-        }),
-      );
     await openView(page, "Timeline");
     await expect(rowOf(page, "2020")).toBeVisible();
-    expect(await tooWide(), `the years at ${width}px`).toEqual([]);
+    expect(await tooWide(page), `the years at ${width}px`).toEqual([]);
     await openByName(page, "Mumbai");
     await expect(card(page).getByRole("button", { name })).not.toHaveCount(0);
     await card(page).getByRole("button", { name: "Visited", exact: true }).click();
     await expect(card(page).getByText("so it stays visited")).toBeVisible();
-    expect(await tooWide(), `a city on both trips at ${width}px`).toEqual([]);
+    expect(await tooWide(page), `a city on both trips at ${width}px`).toEqual([]);
     await card(page).getByRole("button", { name: "Close" }).click();
     await openView(page, "Trips");
-    expect(await tooWide(), `the trips at ${width}px`).toEqual([]);
+    expect(await tooWide(page), `the trips at ${width}px`).toEqual([]);
     await rowOf(page, name).first().click();
-    expect(await tooWide(), `a trip at ${width}px`).toEqual([]);
+    expect(await tooWide(page), `a trip at ${width}px`).toEqual([]);
     await button(page, "Edit").click();
-    expect(await tooWide(), `the fields of a trip at ${width}px`).toEqual([]);
+    expect(await tooWide(page), `the fields of a trip at ${width}px`).toEqual([]);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
   }
 });

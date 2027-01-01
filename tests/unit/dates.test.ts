@@ -3,6 +3,8 @@ import {
   canOverlap,
   type DateFields,
   datesInOrder,
+  daysIn,
+  daysLater,
   formatDate,
   formatDateRange,
   PartialDate,
@@ -164,4 +166,24 @@ describe("dates that someone fills in", () => {
   it.each([null, "2024", "2024-10", "2024-10-05"])("shows %s in the fields it came from", (date) => {
     expect(readStay(toFields(date), toFields(null), TODAY)).toEqual({ start: date, end: null });
   });
+});
+
+test("days are counted across months, leap years and the change to summer time", () => {
+  expect(daysLater("2024-02-28", 2)).toBe("2024-03-01");
+  expect(daysLater("2026-03-07", 2)).toBe("2026-03-09");
+  expect(daysLater("2024-12-31", 0)).toBe("2024-12-31");
+  expect(daysIn({ start: "2024-10-04", end: "2024-10-21" })).toBe(18);
+  expect(daysIn({ start: "2026-03-07", end: "2026-03-09" })).toBe(3);
+  expect(daysIn({ start: "2024-10-04", end: "2024-10-04" })).toBe(1);
+});
+
+test("days cannot be counted from a date that is not known to the day, nor beyond the last year", () => {
+  expect(daysLater("2024-02", 2)).toBeNull();
+  expect(daysLater("2100-12-31", 1)).toBeNull();
+  for (const stay of [
+    { start: "2024-10-04", end: null },
+    { start: "2024-10", end: "2024-10-21" },
+    { start: null, end: null },
+  ])
+    expect(daysIn(stay)).toBeNull();
 });

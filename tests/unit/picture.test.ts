@@ -3,7 +3,7 @@ import { CURATED_CITIES } from "@/data/cities";
 import { SAMPLE_ATLAS } from "@/data/samples";
 import { buildIndex, entryOf } from "@/domain/atlas";
 import { timelineOf, type Year } from "@/domain/timeline";
-import type { Trip } from "@/domain/trip";
+import type { Stop, Trip } from "@/domain/trip";
 import { pictureOf } from "@/features/atlas/picture";
 import { scenesOf } from "@/features/atlas/scenes";
 import { aCity, aTrip, aVisit, EMPTY } from "./records";
@@ -96,6 +96,25 @@ describe("what is on the globe", () => {
       stops: [...toCairo.stops, { id: "stop-back", cityId: first?.cityId ?? "Q84" }],
     } as Trip;
     expect(picture({ trip: there }).cities).toContain("1, 5 London");
+  });
+
+  it("tells on which days someone will be in each city, as long as the trip is still to come", () => {
+    const day = { title: "A day", activities: [{ time: "morning" as const, text: "A walk", place: null }] };
+    const [first, second, ...others] = pacific.stops as [Stop, Stop, ...Stop[]];
+    const stops = [{ ...first, days: [day, day] }, { ...second, days: [day] }, ...others];
+    const daysOf = (trip: Trip) =>
+      pictureOf({ ...NOTHING, entries, trips: atlas.trips, trip })
+        .marks.map(({ city, days }) => [city.name, days])
+        .toSorted();
+    expect(daysOf({ ...pacific, stops })).toEqual([
+      ...[
+        ["Buenos Aires", undefined],
+        ["Mexico City", undefined],
+        ["Seoul", "Days 1–2"],
+        ["Tokyo", "Day 3"],
+      ],
+    ]);
+    expect(daysOf({ ...pacific, stops, status: "completed" }).filter(([, days]) => days)).toEqual([]);
   });
 
   it("has the other cities as well while someone puts a trip together, even those that the filter leaves out", () => {

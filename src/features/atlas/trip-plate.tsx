@@ -1,33 +1,44 @@
-import type { KeyboardEvent } from "react";
+import { type KeyboardEvent, useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
+import { withoutPlan } from "@/ai/architect";
 import type { CityEntry } from "@/domain/atlas";
 import { formatDateRange } from "@/domain/dates";
-import { directionsLink } from "@/domain/links";
+import type { CityId } from "@/domain/ids";
 import type { NameOf, Trip } from "@/domain/trip";
-import { useAtlas } from "./atlas-store";
+import { canBegin } from "../assistants/assistant-bar";
+import { ASSISTANTS, AssistantCard } from "../assistants/assistant-card";
+import { type Job, useJobs } from "../assistants/jobs";
+import { PlanCard } from "../assistants/plan-card";
+import { StoryCard } from "../assistants/story-card";
+import { chosenTrip, useAtlas } from "./atlas-store";
 import { Band } from "./band";
 import { Button } from "./button";
-import { GuideLink } from "./outside-link";
 import { useStay } from "./stay-fields";
-import { StopNumber } from "./stop-number";
 import { TripFields } from "./trip-fields";
+import { TripRoute } from "./trip-route";
 
 type Props = {
+  /** With the new plan or story in it, for as long as someone thinks about keeping that. */
   trip: Trip;
+  job: Job | undefined;
   isEditing: boolean;
   entries: CityEntry[];
   nameOf: NameOf;
   /** Opens the search for the next city. */
   onFind: () => void;
   onDelete: () => void;
+  onRead: (city: CityId) => void;
 };
 
 /** The selected trip: where it leads and when, to read or to change. */
-export function TripPlate({ trip, isEditing, entries, nameOf, onFind, onDelete }: Props) {
+export function TripPlate({ trip, job, isEditing, entries, nameOf, onFind, onDelete, onRead }: Props) {
   const { storage, editTrip, saveTrip } = useAtlas();
   // Nobody knows how long a trip lasts before it is over, so its dates may lie in the future.
   const stay = useStay(trip, (dates) => saveTrip({ ...trip, ...dates }), "9999");
   const isPlanned = trip.status === "planned";
   const dates = trip.start && formatDateRange(trip.start, trip.end);
+  const canChange = storage === "saved" || storage === "temporary";
+  const root = useFocusKept(job?.step.at);
 
   function onKeyDown(event: KeyboardEvent) {
     // While someone composes a word, as in Japanese, the key belongs to that.
@@ -39,7 +50,7 @@ export function TripPlate({ trip, isEditing, entries, nameOf, onFind, onDelete }
   }
 
   return (
-    <article onKeyDown={onKeyDown} className="@container">
+    <article ref={root} onKeyDown={onKeyDown} className="@container">
       <Band colour={isPlanned ? "planned" : "visited"} icon="plane">
         <h2 className="display wrap-anywhere pr-14 text-balance text-[clamp(1.375rem,min(8.5cqi,11dvh),2.5rem)] leading-[1.1]">
           {trip.name}
@@ -49,80 +60,129 @@ export function TripPlate({ trip, isEditing, entries, nameOf, onFind, onDelete }
         </p>
       </Band>
       <div className="grid gap-4 p-4 lg:p-5">
-        {(storage === "saved" || storage === "temporary") && (
-          // One and the same button for both, so that it keeps the focus.
-          <Button
-            icon={isEditing ? "check" : "pencil"}
-            isMain={isEditing}
-            onClick={() => (isEditing ? stay.check() && editTrip(false) : editTrip(true))}
-            className="justify-self-start"
-          >
-            {isEditing ? "Done" : "Edit"}
-          </Button>
+        {canChange && !job && (
+          <div className="flex flex-wrap gap-2">
+            {/* One and the same button for both, so that it keeps the focus. */}
+            <Button
+              icon={isEditing ? "check" : "pencil"}
+              isMain={isEditing}
+              onClick={() => (isEditing ? stay.check() && editTrip(false) : editTrip(true))}
+            >
+              {isEditing ? "Done" : "Edit"}
+            </Button>
+            {!isEditing && trip.stops.some(({ cityId }) => nameOf(cityId)) && <AssistantKey trip={trip} />}
+          </div>
         )}
         {isEditing ? (
           <TripFields trip={trip} stay={stay} nameOf={nameOf} onFind={onFind} onDelete={onDelete} />
         ) : (
-          <Story trip={trip} entries={entries} />
+          <>
+            {job && job.step.at !== "done" ? (
+              <AssistantCard {...{ trip, job, nameOf }} canBegin={canBegin(job, trip, entries)} />
+            ) : (
+              <Results trip={trip} entries={entries} canChange={canChange && !job} />
+            )}
+            <TripRoute trip={trip} entries={entries} onRead={onRead} />
+            {trip.notes.trim() && (
+              <p className="wrap-anywhere whitespace-pre-line text-pretty rounded-2xl bg-raised p-3.5 leading-relaxed shadow-[0_3px_0_#14151a]">
+                {trip.notes}
+              </p>
+            )}
+          </>
         )}
       </div>
     </article>
   );
 }
 
-function Story({ trip: { status, stops, notes }, entries }: { trip: Trip; entries: CityEntry[] }) {
-  const select = useAtlas((state) => state.select);
-  const entryAt = (i: number) => entries.find(({ city }) => city.id === stops[i]?.cityId);
+/** Calls the assistant for this kind of trip: the one that plans, or the one that tells. */
+function AssistantKey({ trip }: { trip: Trip }) {
+  const begin = useJobs((state) => state.begin);
+  const isPlanned = trip.status === "planned";
+  const hasResult = isPlanned ? trip.plan : trip.story;
+  const [first, again] = isPlanned ? ["Plan the days", "Plan again"] : ["Write the story", "Write it again"];
   return (
-    <>
-      <ol aria-label="Stops" className="grid">
-        {stops.map((stop, i) => {
-          const [before, entry] = [entryAt(i - 1), entryAt(i)];
-          const visit = entry?.visits.find(({ stopId }) => stopId === stop.id);
-          return (
-            <li key={stop.id} className="group/stop flex gap-x-3">
-              {/* The number, and the way to the next one. */}
-              <span className="flex flex-col items-center pt-2.5">
-                <StopNumber number={i + 1} isPlanned={status === "planned"} />
-                <span
-                  className={`-mb-2 w-0 flex-1 border-l-3 group-last/stop:hidden ${status === "planned" ? "border-planned border-dashed" : "border-visited"}`}
-                />
-              </span>
-              {entry ? (
-                <div className="grid min-w-0 flex-1 justify-items-start pb-3">
-                  <button
-                    type="button"
-                    onClick={() => select(entry.city)}
-                    className="group flex w-full min-w-0 cursor-pointer flex-wrap items-baseline justify-between gap-x-4 rounded-lg py-2.5 text-left"
-                  >
-                    <span className="display wrap-anywhere text-[1.0625rem] leading-snug underline decoration-2 decoration-line underline-offset-4 transition-colors group-hover:decoration-paper">
-                      {entry.city.name}
-                    </span>
-                    {visit?.start && (
-                      <span className="text-[0.8125rem] text-muted tabular-nums leading-snug">
-                        {formatDateRange(visit.start, visit.end)}
-                      </span>
-                    )}
-                  </button>
-                  {status === "planned" && before && before !== entry && (
-                    <GuideLink icon="map" href={directionsLink(before.city, entry.city)}>
-                      Directions from {before.city.name}
-                      <span className="sr-only"> to {entry.city.name}</span>
-                    </GuideLink>
-                  )}
-                </div>
-              ) : (
-                <p className="display py-2.5 text-[1.0625rem] text-faint leading-snug">Unknown place</p>
-              )}
-            </li>
-          );
-        })}
-      </ol>
-      {notes.trim() && (
-        <p className="wrap-anywhere whitespace-pre-line text-pretty rounded-2xl bg-raised p-3.5 leading-relaxed shadow-[0_3px_0_#14151a]">
-          {notes}
-        </p>
-      )}
-    </>
+    <Button
+      data-part="assistant-key"
+      icon={ASSISTANTS[isPlanned ? "plan" : "story"].icon}
+      isMain={!hasResult}
+      onClick={() => begin(trip)}
+    >
+      {hasResult ? again : first}
+    </Button>
   );
+}
+
+/** What the assistants have made of this trip. */
+function Results({ trip, entries, canChange }: { trip: Trip; entries: CityEntry[]; canChange: boolean }) {
+  const saveTrip = useAtlas((state) => state.saveTrip);
+  /** What has just been removed. It can come back for as long as nothing else has changed since. */
+  const [removed, setRemoved] = useState<{ what: Job["kind"]; before: Trip; after: Trip | null } | null>(null);
+  const undo = useRef<HTMLButtonElement>(null);
+  const root = useRef<HTMLDivElement>(null);
+  const { plan, story, status } = trip;
+
+  function remove(what: Job["kind"], without: Trip) {
+    flushSync(() => {
+      saveTrip(without);
+      setRemoved({ what, before: trip, after: chosenTrip(useAtlas.getState()) });
+    });
+    // The button that had the focus is gone.
+    undo.current?.focus();
+  }
+
+  function takeBack(before: Trip) {
+    flushSync(() => {
+      saveTrip(before);
+      setRemoved(null);
+    });
+    root.current?.querySelector<HTMLElement>("[data-part=assistant]")?.focus({ preventScroll: true });
+  }
+
+  const removal = (what: Job["kind"], without: Trip) =>
+    canChange && (
+      <Button icon="bin" onClick={() => remove(what, without)} className="justify-self-start">
+        Remove
+      </Button>
+    );
+
+  return (
+    <div ref={root} className="contents">
+      {status === "completed" && story && (
+        <StoryCard trip={trip} story={story} entries={entries}>
+          {removal("story", { ...trip, story: null })}
+        </StoryCard>
+      )}
+      {status === "planned" && plan && (
+        <PlanCard trip={trip} plan={plan}>
+          {removal("plan", withoutPlan(trip))}
+        </PlanCard>
+      )}
+      {/* Always present, because screen readers announce a change to a region but not the arrival of a new one. */}
+      <div role="status" className="empty:sr-only">
+        {removed?.after === trip && (
+          <p className="flex items-center gap-4 text-[0.8125rem] text-muted">
+            The {removed.what} is gone.
+            <Button ref={undo} icon="undo" onClick={() => takeBack(removed.before)} className="text-paper">
+              Undo
+            </Button>
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** Each step of an assistant takes away the button that led to it. The focus then goes on to what has come instead. */
+function useFocusKept(step: string | undefined) {
+  const root = useRef<HTMLElement>(null);
+  const last = useRef(step);
+  useEffect(() => {
+    if (step === last.current) return;
+    last.current = step;
+    if (document.activeElement !== document.body) return;
+    const next = step ? "[data-part=assistant]" : "[data-part=assistant-key]";
+    root.current?.querySelector<HTMLElement>(next)?.focus({ preventScroll: true });
+  }, [step]);
+  return root;
 }

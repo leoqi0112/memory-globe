@@ -38,3 +38,13 @@ function formatAxis(degrees: number, positive: string, negative: string): string
   if (Number(size) === 0) return `${size}°`;
   return `${size}° ${degrees > 0 ? positive : negative}`;
 }
+
+const RAD = Math.PI / 180;
+const EARTH = 6371;
+
+/** The shortest way around the globe, in kilometres. */
+export function distanceBetween(from: Pick<City, "lat" | "lng">, to: Pick<City, "lat" | "lng">): number {
+  const [north, east] = [((to.lat - from.lat) * RAD) / 2, ((to.lng - from.lng) * RAD) / 2];
+  const half = Math.sin(north) ** 2 + Math.cos(from.lat * RAD) * Math.cos(to.lat * RAD) * Math.sin(east) ** 2;
+  return 2 * EARTH * Math.asin(Math.min(1, Math.sqrt(half)));
+}

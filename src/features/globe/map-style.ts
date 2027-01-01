@@ -1,5 +1,5 @@
 import type { StyleSpecification } from "maplibre-gl";
-import { besideToken, FONT, LETTERS } from "./names";
+import { besideToken, FONT, LETTERS, LINE_HEIGHT, SECOND_LINE } from "./names";
 
 /**
  * The tokens of the cities and their names. The Earth and the routes below them are layers of our own. `colour` looks up
@@ -37,13 +37,15 @@ export function mapStyle(colour: (name: string) => string): StyleSpecification {
         type: "symbol",
         source: "cities",
         layout: {
-          "text-field": ["get", "name"],
+          "text-field": ["format", ["get", "name"], {}, ["get", "below"], { "font-scale": SECOND_LINE }],
           "text-font": FONT,
           "text-size": LETTERS,
           // A name that fits nowhere is left out.
           "text-variable-anchor-offset": besideToken(),
           "text-justify": "auto",
-          "text-line-height": 1,
+          "text-line-height": LINE_HEIGHT,
+          // However long a name is, it stays in one line.
+          "text-max-width": 1000,
           "text-padding": 1,
           "symbol-sort-key": ["get", "rank"],
         },

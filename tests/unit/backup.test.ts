@@ -26,6 +26,13 @@ describe("a backup", () => {
     expect(readBackup('{"app":"Memory Globe","format":1}')).toEqual({ atlas: EMPTY, unreadable: EMPTY });
   });
 
+  it("can come from a version without plans and stories", () => {
+    const { plan, story, ...old } = { ...aTrip(), stops: [{ id: "stop-1", cityId: "Q84" }] };
+    const text = JSON.stringify({ app: "Memory Globe", format: 1, trips: [old] });
+    const trips = [aTrip({ stops: [{ id: "stop-1", cityId: "Q84", days: [] }] })];
+    expect(readBackup(text)).toEqual({ atlas: { ...EMPTY, trips }, unreadable: EMPTY });
+  });
+
   it.each(["", "Dear diary", "null", "[]", "{}", "7", '{"app":"Another app","format":1,"visits":[]}'])(
     "is not recognised in %j",
     (text) => {
@@ -34,7 +41,7 @@ describe("a backup", () => {
   );
 
   it("from a newer version of the app is left alone", () => {
-    expect(readBackup('{"app":"Memory Globe","format":2,"visits":[]}')).toBe("newer");
+    expect(readBackup('{"app":"Memory Globe","format":3,"visits":[]}')).toBe("newer");
   });
 });
 

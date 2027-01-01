@@ -5,8 +5,11 @@ import { readRecords } from "./create-repository";
 import type { LoadedAtlas } from "./repository";
 
 const APP = "Memory Globe";
-/** Raise this when an older version of the app could no longer make sense of the file. */
-const FORMAT = 1;
+/**
+ * Raise this when an older version of the app would lose something from the file. 2: trips have plans and stories. This
+ * version still reads all the older ones.
+ */
+const FORMAT = 2;
 
 const Header = z.object({ app: z.literal(APP), format: z.int().positive() });
 const Records = z.array(z.unknown()).catch([]);

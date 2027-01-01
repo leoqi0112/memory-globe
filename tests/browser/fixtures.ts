@@ -1,6 +1,9 @@
 import { test as base, expect, type Page } from "@playwright/test";
 
-/** Every test fails on any console message it did not expect, and on any request outside the app's own address. */
+/**
+ * Every test fails on any console message it did not expect, on any request outside the app's own address, and when it
+ * would make the app ask Claude, because that costs money. Tests that need an answer give one themselves.
+ */
 export const test = base.extend<{ expectedConsole: RegExp[]; watch: undefined }>({
   expectedConsole: [[], { option: true }],
   watch: [
@@ -21,12 +24,22 @@ export const test = base.extend<{ expectedConsole: RegExp[]; watch: undefined }>
         const isOurs = url.href.startsWith(baseURL as string);
         if (url.protocol.startsWith("http") && !isOurs) report(`request to ${url.href}`);
       });
+      // The app on this computer may well have access to Claude.
+      if (hasServer(baseURL))
+        await page.route("**/api/assistant", (route) => route.fulfill({ json: { isLive: false } }));
+      await page.route(/\/api\/(architect|historian)$/, (route) => {
+        report("a question for Claude");
+        return route.abort();
+      });
       await use(undefined);
       expect(problems).toEqual([]);
     },
     { auto: true },
   ],
 });
+
+/** The published site consists of files only, so nothing there can ask Claude. */
+export const hasServer = (baseURL: string | undefined) => new URL(baseURL as string).pathname === "/";
 
 /** The limit for whatever needs several pictures of the globe, one after another. */
 export const A_WHILE = process.env.CI ? 90_000 : 20_000;
@@ -46,7 +59,7 @@ export async function choose(page: Page, name: string) {
   await row.or(close).filter({ visible: true }).first().waitFor();
   if (!(await row.isVisible())) await close.click();
   await row.click();
-  await expect(page.getByRole("heading", { level: 2 })).toHaveText(name);
+  await expect(card(page).getByRole("heading", { level: 2 })).toHaveText(name);
 }
 
 export const searchField = (page: Page) => page.getByRole("searchbox", { name: "Find a city" });
@@ -62,7 +75,7 @@ export async function openByName(page: Page, name: string) {
   await searchFor(page, name);
   await results(page).getByRole("button", { name }).first().waitFor();
   await page.keyboard.press("Enter");
-  await expect(page.getByRole("heading", { level: 2 })).toHaveText(name);
+  await expect(card(page).getByRole("heading", { level: 2 })).toHaveText(name);
 }
 
 /** Reads or writes the app's database directly, the way a previous session would have left it. */
@@ -130,6 +143,18 @@ export const rowsOf = (page: Page) =>
       .map((row) => Math.round(parseFloat(row))),
   );
 
+/** Whatever sticks out of the column that it stands in. */
+export const tooWide = (page: Page) =>
+  page.evaluate(() =>
+    [...document.querySelectorAll("header, [data-part=list], section[aria-label^='Selected']")].flatMap((part) => {
+      const { left, right } = part.getBoundingClientRect();
+      return [...part.querySelectorAll("*:not(svg *, .sr-only, .band > svg)")]
+        .map((element) => ({ element, box: element.getBoundingClientRect() }))
+        .filter(({ box }) => box.width > 0 && (box.left < left - 0.5 || box.right > right + 0.5))
+        .map(({ element }) => `${element.tagName} ${element.textContent.slice(0, 40)}`);
+    }),
+  );
+
 /**
  * From now on, time only goes by in the app when a test says so. Otherwise a slow computer may miss what only lasts for
  * some seconds. The clock has to be installed before the app is opened.
@@ -140,5 +165,11 @@ export async function stopClock(page: Page) {
 
 export const card = (page: Page) => page.getByRole("region", { name: "Selected city" });
 export const plate = (page: Page) => page.getByRole("region", { name: "Selected trip" });
+
+export async function openTrip(page: Page, name: string) {
+  await openView(page, "Trips");
+  await rowOf(page, name).click();
+  await expect(plate(page).getByRole("heading", { level: 2 })).toHaveText(name);
+}
 
 export { expect };

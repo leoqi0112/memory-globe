@@ -1,10 +1,7 @@
 import { useEffect, useState } from "react";
-import type { CultureSource, Work } from "@/culture/culture-source";
-import { curatedSource } from "@/culture/curated-source";
+import type { Work } from "@/culture/culture-source";
+import { source } from "@/culture/source";
 import type { City } from "@/domain/city";
-
-/** The one place that decides where books, films and series come from. */
-const source: CultureSource = curatedSource;
 
 export function useWorks(city: City): Work[] | "waiting" | "failed" {
   const [answer, setAnswer] = useState<{ city: City; works: Work[] | "failed" } | null>(null);

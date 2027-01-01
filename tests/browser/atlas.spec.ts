@@ -1,5 +1,5 @@
 import { AxeBuilder } from "@axe-core/playwright";
-import { choose, expect, results, rowOf, searchField, searchFor, test, withDatabase } from "./fixtures";
+import { choose, expect, hasServer, results, rowOf, searchField, searchFor, test, withDatabase } from "./fixtures";
 
 const summary = "7 visited, 4 on the wishlist, all samples";
 
@@ -430,7 +430,7 @@ test("works without the functions that browsers gained after Safari 16.4 and Chr
 });
 
 test("localhost leads to the one address that holds the journal", async ({ request, baseURL }) => {
-  test.skip(new URL(baseURL as string).pathname !== "/", "the published site has no server that could redirect");
+  test.skip(!hasServer(baseURL), "the published site has no server that could redirect");
   const response = await request.get("/?from=bookmark", { headers: { host: "localhost:3000" }, maxRedirects: 0 });
   expect(response.status()).toBe(307);
   expect(new URL(response.headers().location ?? "").href).toBe("http://127.0.0.1:3000/?from=bookmark");

@@ -3,8 +3,9 @@ import { CURATED_CITIES } from "@/data/cities";
 import places from "@/data/places.json";
 import { SAMPLE_ATLAS } from "@/data/samples";
 import { type Atlas, buildIndex } from "@/domain/atlas";
+import { distanceBetween } from "@/domain/city";
 import { continentOf } from "@/domain/continents";
-import { distanceBetween, gainedSince, POINTS, progressOf, startOf, worthOf } from "@/domain/progress";
+import { gainedSince, POINTS, progressOf, startOf, worthOf } from "@/domain/progress";
 import { aCity, aTrip, aVisit, aWish, EMPTY } from "./records";
 
 const progress = (change: Partial<Atlas>) => {

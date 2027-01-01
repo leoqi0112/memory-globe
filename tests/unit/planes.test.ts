@@ -15,7 +15,7 @@ import {
   visit,
 } from "@/features/globe/planes";
 import { type Route, routesOf } from "@/features/globe/routes";
-import { aCity, aTrip } from "./records";
+import { aCity, aTrip, stopsAt } from "./records";
 
 const [LONDON, PARIS, ISTANBUL, CAIRO, TOKYO] = ["Q84", "Q90", "Q406", "Q85", "Q1490"] as const;
 /** The longest of its three legs is the middle one. */
@@ -23,8 +23,7 @@ const LONDON_TO_CAIRO = routeThrough([LONDON, PARIS, ISTANBUL, CAIRO]);
 const FRAME = 16;
 
 function routeThrough(cities: CityId[], known = CURATED_CITIES, trip: Partial<Trip> = {}): Route {
-  const stops = cities.map((cityId, i) => ({ id: `stop-${i}`, cityId }) as const);
-  const [route] = routesOf([aTrip({ stops, ...trip })], known);
+  const [route] = routesOf([aTrip({ stops: stopsAt(...cities), ...trip })], known);
   if (!route) throw new Error("the trip leads nowhere");
   return route;
 }

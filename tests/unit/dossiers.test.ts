@@ -4,7 +4,7 @@ import { CURATED_CITIES } from "@/data/cities";
 import { DOSSIERS, DOSSIERS_CHECKED } from "@/data/dossiers";
 import { CURATED_WORKS } from "@/data/works";
 import { PartialDate } from "@/domain/dates";
-import { cityMapLink, directionsLink, highlightMapLink, michelinLink } from "@/domain/links";
+import { cityMapLink, directionsLink, highlightMapLink, michelinLink, placeMapLink } from "@/domain/links";
 import { aCity } from "./records";
 
 const ids = CURATED_CITIES.map(({ id }) => id).toSorted();
@@ -66,6 +66,7 @@ test("map links look for a city by its name and country, whatever characters tho
   expect(queryOf(highlightMapLink({ name: "Café?", note: "", mapQuery: "Café #1, Nara" }, aCity()))).toBe(
     "Café #1, Nara",
   );
+  expect(queryOf(placeMapLink("bookshop", aCity()))).toBe("bookshop, Kyoto, Japan");
 });
 
 test("Michelin links lead to the guide's own site", () => {

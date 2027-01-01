@@ -65,9 +65,9 @@ describe("the timeline", () => {
       status: "completed",
       start: "2021-06",
       stops: [
-        { id: "stop-1", cityId: PARIS },
-        { id: "stop-2", cityId: ISTANBUL },
-        { id: "stop-3", cityId: LONDON },
+        { id: "stop-1", cityId: PARIS, days: [] },
+        { id: "stop-2", cityId: ISTANBUL, days: [] },
+        { id: "stop-3", cityId: LONDON, days: [] },
       ],
     });
     expect(timeline({ trips: [trip] }).years).toEqual([
@@ -93,7 +93,7 @@ describe("the timeline", () => {
   });
 
   it("leaves a visit that was at another time than its trip in its own year", () => {
-    const trip = aTrip({ status: "completed", start: "2024", stops: [{ id: "stop-1", cityId: NEW_YORK }] });
+    const trip = aTrip({ status: "completed", start: "2024", stops: [{ id: "stop-1", cityId: NEW_YORK, days: [] }] });
     const visits = [aVisit({ cityId: NEW_YORK, stopId: "stop-1", start: "2019" })];
     expect(timeline({ trips: [trip], visits }).years).toEqual([
       { year: 2019, cities: ["New York"], events: ["New York"] },

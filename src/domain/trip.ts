@@ -1,6 +1,8 @@
 import { z } from "zod";
 import { DATES_OUT_OF_ORDER, datesInOrder, PartialDate } from "./dates";
 import { CityId, newId, StopId, TripId } from "./ids";
+import { Day, LONGEST_PLAN, Plan } from "./plan";
+import { Story } from "./story";
 import type { Visit } from "./visit";
 
 export const LONGEST_NAME = 120;
@@ -8,8 +10,15 @@ export const MOST_STOPS = 60;
 export const LONGEST_NOTES = 20_000;
 
 /** Stops have their own ids so that a trip can pass through the same city twice. */
-export const Stop = z.object({ id: StopId, cityId: CityId });
+export const Stop = z.object({
+  id: StopId,
+  cityId: CityId,
+  /** What is planned for each day there. */
+  days: z.array(Day).max(LONGEST_PLAN).default([]),
+});
 export type Stop = z.infer<typeof Stop>;
+
+export const newStop = (cityId: CityId): Stop => ({ id: newId("stop"), cityId, days: [] });
 
 export const Trip = z
   .object({
@@ -20,6 +29,10 @@ export const Trip = z
     start: PartialDate.nullable(),
     end: PartialDate.nullable(),
     notes: z.string().max(LONGEST_NOTES),
+    /** Null as long as nobody has had the days planned. */
+    plan: Plan.nullable().default(null),
+    /** Null as long as nobody has had it written. */
+    story: Story.nullable().default(null),
     origin: z.enum(["sample", "user", "ai"]),
     createdAt: z.iso.datetime(),
     updatedAt: z.iso.datetime(),
@@ -36,7 +49,7 @@ export function newTrip(): Trip {
   const now = new Date().toISOString();
   return {
     ...{ id: newId("trip"), name: nameFor([]), status: "planned", stops: [], start: null, end: null, notes: "" },
-    ...{ origin: "user", createdAt: now, updatedAt: now },
+    ...{ plan: null, story: null, origin: "user", createdAt: now, updatedAt: now },
   };
 }
 

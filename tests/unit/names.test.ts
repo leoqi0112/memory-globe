@@ -7,7 +7,7 @@ import { type Leg, routesOf } from "@/features/globe/routes";
 import { middleOf, type Place, vectorOf } from "@/features/globe/sphere";
 import type { Box } from "@/features/globe/stands";
 import { locate, radiusForOutline, type Viewpoint } from "@/features/globe/view";
-import { aTrip } from "./records";
+import { aTrip, stopsAt } from "./records";
 import { viewOf as viewIn } from "./views";
 
 const [LONDON, PARIS, ISTANBUL, CAIRO, TOKYO] = ["Q84", "Q90", "Q406", "Q85", "Q1490"] as const;
@@ -15,10 +15,7 @@ const PACIFIC = ["Q8684", TOKYO, "Q1489", "Q1486"] as const;
 const cityOf = (id: CityId) => CURATED_CITIES.find((city) => city.id === id) as City;
 const labelOf = (id: CityId): Label => ({ city: cityOf(id), length: 7 * cityOf(id).name.length, isChosen: false });
 const legsThrough = (...cities: CityId[]) =>
-  routesOf(
-    [aTrip({ stops: cities.map((cityId, i) => ({ id: `stop-${i}`, cityId }) as const) })],
-    CURATED_CITIES,
-  ).flatMap((route) => route.legs);
+  routesOf([aTrip({ stops: stopsAt(...cities) })], CURATED_CITIES).flatMap((route) => route.legs);
 const legs = legsThrough(LONDON, PARIS, ISTANBUL, CAIRO);
 
 /** A wide window with the list on the left and an open trip on the right. */
@@ -114,6 +111,15 @@ describe("the side of a name on a globe at rest", () => {
     expect(sideBeside(right, left)).toBe("below");
     // The one of the city itself stands behind its token.
     expect(sideBeside(right, left, { left: x - 40, top: y - 90, right: x + 40, bottom: y - 8 })).toBe("below");
+  });
+
+  it("has room for the second line of a name as well", () => {
+    // The window ends so close below the token that only one line fits beside it.
+    const { y } = locate(vectorOf(cityOf(PARIS)), europe) ?? { y: 0 };
+    const low = { ...FRAME, bottom: FRAME.height - y - 12 };
+    const placeOf = (label: Label) => sidesAtRest([label], new Set(), europe, low).get(PARIS);
+    expect(placeOf(labelOf(PARIS))).toEqual({ side: "right", isWhole: true });
+    expect(placeOf({ ...labelOf(PARIS), isDouble: true })).toEqual({ side: "above", isWhole: true });
   });
 
   it("is nowhere behind the globe, or for a token without a name", () => {

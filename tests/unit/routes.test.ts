@@ -4,7 +4,7 @@ import { SAMPLE_ATLAS } from "@/data/samples";
 import type { CityId } from "@/domain/ids";
 import { besidePlane, type Leg, pathBetween, pointOn, routesOf } from "@/features/globe/routes";
 import { dot, placeOf, SIGHT, vectorOf } from "@/features/globe/sphere";
-import { aTrip } from "./records";
+import { aTrip, stopsAt } from "./records";
 
 type Path = Pick<Leg, "start" | "ahead" | "left" | "angle" | "bow">;
 
@@ -22,8 +22,7 @@ const expectNearly = (vector: number[], expected: number[]) => {
   for (const [i, value] of expected.entries()) expect(vector[i]).toBeCloseTo(value, 6);
 };
 
-const through = (...cities: CityId[]) =>
-  aTrip({ stops: cities.map((cityId, i) => ({ id: `stop-${i}`, cityId }) as const) });
+const through = (...cities: CityId[]) => aTrip({ stops: stopsAt(...cities) });
 
 const [PARIS, LONDON, ISTANBUL, CAIRO, NOWHERE] = ["Q90", "Q84", "Q406", "Q85", "Q404"] as const;
 

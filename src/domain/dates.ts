@@ -66,6 +66,21 @@ function toUtc(date: PartialDate): number {
   return Date.UTC(year, month - 1, day);
 }
 
+const DAY = 24 * 60 * 60 * 1000;
+
+/** The date so many days later. Null when it is not known to the day, or when that is beyond the last year. */
+export function daysLater(date: PartialDate, days: number): PartialDate | null {
+  if (date.length !== 10) return null;
+  const later = new Date(toUtc(date) + days * DAY).toISOString().slice(0, 10);
+  return isPartialDate(later) ? later : null;
+}
+
+/** How many days a stay lasts, with its first and its last. Null when it is not known to the day. */
+export function daysIn({ start, end }: Stay): number | null {
+  if (start?.length !== 10 || end?.length !== 10) return null;
+  return Math.round((toUtc(end) - toUtc(start)) / DAY) + 1;
+}
+
 /** The day it is where the person is, which may differ from the one in Greenwich. */
 export function today(now = new Date()): PartialDate {
   const [year, month, day] = [now.getFullYear(), now.getMonth() + 1, now.getDate()];

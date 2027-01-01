@@ -85,7 +85,7 @@ describe.each<[string, () => AtlasRepository]>([
   it.each<[string, () => Promise<void>]>([
     ["visit", () => repository.change([put("visits", aVisit({ cityId: "Q34600" }))])],
     ["wish", () => repository.change([put("wishes", aWish({ cityId: "Q34600" }))])],
-    ["trip", () => repository.change([put("trips", aTrip({ stops: [{ id: "stop-1", cityId: "Q34600" }] }))])],
+    ["trip", () => repository.change([put("trips", aTrip({ stops: [{ id: "stop-1", cityId: "Q34600", days: [] }] }))])],
   ])("keeps a city for as long as a %s refers to it", async (_, save) => {
     await repository.change([put("cities", aCity())]);
     await save();

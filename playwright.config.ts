@@ -43,5 +43,7 @@ export default defineConfig({
     : {
         command: "npm run build && NEXT_TELEMETRY_DISABLED=1 npx next start --hostname 127.0.0.1 --port 3100",
         url: baseURL,
+        // Nobody should have to pay for a test.
+        env: { MEMORY_GLOBE_AI: "sample" },
       },
 });

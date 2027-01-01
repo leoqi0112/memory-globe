@@ -99,7 +99,23 @@ test("lets the sheet of a phone cover the globe, by its handle or by scrolling",
   await handle.tap();
   await expect.poll(top).toBe(low);
 
-  await panel.evaluate((element) => element.scrollTo(0, 200));
+  const scrollTo = (place: number) =>
+    panel.evaluate(
+      (element, place) =>
+        new Promise((resolve) => {
+          element.addEventListener("scroll", () => setTimeout(resolve, 100), { once: true });
+          element.scrollTo(0, place);
+        }),
+      place,
+    );
+  await scrollTo(200);
+  await expect.poll(top).toBe(112);
+  // Whoever has made it small again can go back up without losing sight of the globe.
+  await handle.dispatchEvent("click");
+  await expect.poll(top).toBe(low);
+  await scrollTo(100);
+  expect(await top()).toBe(low);
+  await scrollTo(200);
   await expect.poll(top).toBe(112);
   // The next city starts small again.
   await choose(page, "Paris");

@@ -5,7 +5,7 @@ import { COLLECTIONS, type Collection, type StorageEngine } from "./create-repos
  * Raise this whenever a stored record gains or changes a field, not only for a new collection. A tab still running the
  * older code is then refused, where it would otherwise save records without the new field.
  */
-const VERSION = 1;
+const VERSION = 2;
 
 /**
  * Keeps the atlas in the browser's own database. Records are stored separately, so two open tabs only collide when they

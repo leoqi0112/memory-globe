@@ -1,5 +1,6 @@
 import { type CityEntry, type Filter, passes, tripsShown } from "@/domain/atlas";
 import type { CityId, TripId } from "@/domain/ids";
+import { daysInCities } from "@/domain/plan";
 import type { Year } from "@/domain/timeline";
 import type { Trip } from "@/domain/trip";
 import type { Mark } from "../globe/create-globe";
@@ -30,9 +31,17 @@ export function pictureOf(showing: Showing): Picture {
     const numbers = numbersOf(trip);
     // Whoever reads about a trip sees nothing else. Whoever puts one together needs the other cities to choose from.
     const others = isEditing ? ofView(showing).marks.filter((mark) => !numbers.has(mark.city.id)) : [];
+    // Once a trip has been made, its plan no longer matters.
+    const days = trip.status === "planned" ? daysInCities(trip.stops) : null;
     const stops = entries.filter((entry) => numbers.has(entry.city.id));
     return {
-      marks: [...others, ...stops.map((entry) => ({ ...markOf(entry), numbers: numbers.get(entry.city.id) }))],
+      marks: [
+        ...others,
+        ...stops.map((entry) => ({
+          ...markOf(entry),
+          ...{ numbers: numbers.get(entry.city.id), days: days?.get(entry.city.id) },
+        })),
+      ],
       shown: [trip.id],
     };
   }

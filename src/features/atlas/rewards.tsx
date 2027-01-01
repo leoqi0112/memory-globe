@@ -1,4 +1,4 @@
-import type { CSSProperties } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import type { Reward } from "@/domain/progress";
 import { POINTS } from "@/domain/progress";
 import { Icon, type IconName } from "./icon";
@@ -18,14 +18,14 @@ const KINDS: Record<Reward["kind"], { icon: IconName; colour: string; title?: st
 const MOST = 5;
 
 /** What someone has just earned, above the globe for a moment. On a phone it is flat, because the globe is small there. */
-export function Rewards({ news }: { news: News | null }) {
+export function Rewards({ news, children }: { news: News | null; children?: ReactNode }) {
   const more = (news?.rewards.length ?? 0) - MOST;
   return (
     <>
       {/* Always present, because screen readers announce a change to a region but not the arrival of a new one. */}
       <div
         role="status"
-        className="pointer-events-none z-20 grid justify-items-center self-start p-2 pt-0 [grid-area:space] lg:p-5"
+        className="pointer-events-none z-20 grid justify-items-center gap-2 self-start p-2 pt-0 [grid-area:space] lg:p-5"
       >
         {news && (
           <div
@@ -60,6 +60,7 @@ export function Rewards({ news }: { news: News | null }) {
             </ul>
           </div>
         )}
+        {children}
       </div>
       {news && <Confetti key={news.id} isLarge={news.level !== null} />}
     </>

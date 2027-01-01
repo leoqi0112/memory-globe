@@ -17,6 +17,7 @@
     "test:browser": "playwright test"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "1.25.0",
     "@fontsource-variable/nunito": "6.0.2",
     "@fontsource/paytone-one": "6.0.2",
     "idb": "8.0.4",
