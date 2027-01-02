@@ -27,8 +27,12 @@ export const radiusAtCity = (page: Page) => Math.max(900, 1.2 * (page.viewportSi
 
 const picture = (page: Page) => page.screenshot({ mask: overlays(page) });
 
-/** Waits until the globe looks the same half a second later. */
+/** Waits for the finer coasts, which come last. Without a graphics card, the globe looks finished for a while before. */
+const expectFineCoasts = (page: Page) => expect(page.locator("[data-coasts=fine]")).toBeAttached({ timeout: A_WHILE });
+
+/** Waits until the globe is complete, and looks the same half a second later. */
 export async function expectStillness(page: Page) {
+  await expectFineCoasts(page);
   await expect
     .poll(
       async () => {
@@ -117,8 +121,9 @@ export async function countDrawings(page: Page) {
     Object.assign(window, { countDrawings: () => drawings });
   });
   const drawings = () => page.evaluate(() => (window as unknown as { countDrawings: () => number }).countDrawings());
-  /** Once the globe has been at rest for a second. */
+  /** Once the globe is complete, and has been at rest for a second. */
   const drawingsAtRest = async () => {
+    await expectFineCoasts(page);
     let before = -1;
     await expect
       .poll(

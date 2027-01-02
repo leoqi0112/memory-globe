@@ -33,6 +33,8 @@ export function earthLayer({ coast, ground, viewpoint, seconds }: Options): Eart
   let count = 0;
   /** When the last of them was there. */
   let complete = Number.POSITIVE_INFINITY;
+  /** How much of them the last picture has shown. */
+  let share = 0;
 
   const layer = shaderLayer("earth", VERTEX, FRAGMENT, ({ gl, density, set }) => {
     const { x, y, size, camera, height } = viewpoint();
@@ -69,7 +71,8 @@ export function earthLayer({ coast, ground, viewpoint, seconds }: Options): Eart
     set("size", size);
     set("height", height);
     set("slab", slabOf(size));
-    set("detail", closeness(size) * Math.min(Math.max((performance.now() - complete) / APPEARING, 0), 1));
+    share = Math.min(Math.max((performance.now() - complete) / APPEARING, 0), 1);
+    set("detail", closeness(size) * share);
     set("seconds", seconds());
     set("camera", camera);
     set("east", inPicture(camera, [1, 0, 0]));
@@ -84,7 +87,8 @@ export function earthLayer({ coast, ground, viewpoint, seconds }: Options): Eart
   return {
     ...layer,
     add: (tile) => waiting.push(tile),
-    isBusy: () => waiting.length > 0 || performance.now() - complete < APPEARING,
+    // Not by the clock, because a slow computer can need more time for a picture than is left.
+    isBusy: () => waiting.length > 0 || (Number.isFinite(complete) && share < 1),
   };
 }
 

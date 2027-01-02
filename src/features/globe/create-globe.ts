@@ -385,6 +385,8 @@ export function createGlobe(
   }
 
   let isReady = false;
+  /** What draws the Earth. The browser can take it away together with the graphics, and then there is another one. */
+  let earthNow: EarthLayer | null = null;
   const isLoaded = map.once("load");
   // This happens again when the browser gives the graphics back, and by then it has forgotten the layers.
   map.on("style.load", async () => {
@@ -394,12 +396,14 @@ export function createGlobe(
       "chosen",
     );
     drawn = "";
+    delete container.dataset.coasts;
     void draw();
     try {
       const files = await earth;
       const [coast, ground] = await Promise.all([decode(files.coast), decode(files.ground)]);
       if (listening.signal.aborted || map.getLayer("earth")) return;
       const layer = earthLayer({ coast, ground, viewpoint, seconds: secondsOfSea });
+      earthNow = layer;
       map.addLayer(layer, "routes");
       map.addLayer(riverLayer(viewpoint), "routes");
       map.addLayer(sceneryLayer({ viewpoint, seconds: () => sea.age / 1000 }), "routes");
@@ -422,15 +426,18 @@ export function createGlobe(
       map.triggerRepaint();
       return map.once("render");
     };
+    const isInUse = () => !listening.signal.aborted && layer === earthNow;
     try {
       tiles ??= loadTiles();
       for (const file of await tiles) {
         const tile = await decode(file);
-        if (listening.signal.aborted || map.getLayer("earth") === undefined) return;
+        if (!isInUse()) return tile.close();
         layer.add(tile);
         await next();
       }
-      while (!listening.signal.aborted && layer.isBusy()) await next();
+      while (isInUse() && layer.isBusy()) await next();
+      // Nothing else of the Earth comes after that. The tests wait for it before they compare two pictures.
+      if (isInUse()) container.dataset.coasts = "fine";
     } catch (error) {
       tiles = null;
       console.warn("The coasts could not be loaded in detail:", error);

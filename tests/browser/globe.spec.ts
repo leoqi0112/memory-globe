@@ -4,6 +4,7 @@ import { A_WHILE, card, choose, expect, openByName, openView, rowOf, stopClock, 
 import { look, type Point } from "./look";
 import {
   canvasOf,
+  countDrawings,
   distance,
   dots,
   expectDotInPlace,
@@ -778,21 +779,32 @@ test.describe("when the browser takes the graphics away", () => {
     ],
   });
 
-  test("says so, and recovers when it gives them back", async ({ page }) => {
-    const radius = radiusAtCity(page);
-    await openAtlas(page);
-    await choose(page, "Istanbul");
-    await expectDotInPlace(page);
+  const notice = (page: Page) => page.getByText(/^Your browser has paused the globe/);
+
+  async function takeGraphics(page: Page) {
     const graphics = await canvasOf(page).evaluateHandle((canvas: HTMLCanvasElement) => {
       const extension = canvas.getContext("webgl2")?.getExtension("WEBGL_lose_context");
       extension?.loseContext();
       return extension;
     });
-    await expect(page.getByText(/^Your browser has paused the globe/)).toBeVisible();
+    await expect(notice(page)).toBeVisible();
+    return graphics;
+  }
+
+  async function giveBack(page: Page, graphics: Awaited<ReturnType<typeof takeGraphics>>) {
+    await graphics.evaluate((extension) => extension?.restoreContext());
+    await expect(notice(page)).toHaveCount(0);
+  }
+
+  test("says so, and recovers when it gives them back", async ({ page }) => {
+    const radius = radiusAtCity(page);
+    await openAtlas(page);
+    await choose(page, "Istanbul");
+    await expectDotInPlace(page);
+    const graphics = await takeGraphics(page);
     await choose(page, "Paris");
     await page.setViewportSize({ width: 1100, height: 700 });
-    await graphics.evaluate((extension) => extension?.restoreContext());
-    await expect(page.getByText(/^Your browser has paused the globe/)).toHaveCount(0);
+    await giveBack(page, graphics);
     await expectDotInPlace(page);
     const places: Record<"biscay" | "spain", Place> = { biscay: [-6, 45.5], spain: [-4, 40] };
     const { biscay, spain } = await coloursOf(page, 3, places, [2.35, 48.86], radius);
@@ -802,6 +814,47 @@ test.describe("when the browser takes the graphics away", () => {
     expect(lines.length).toBeGreaterThan(200);
     expect(planes).toHaveLength(1);
   });
+
+  test("comes to rest afterwards, even if the finer coasts were still on their way", async ({ page }) => {
+    const { drawingsAtRest } = await countDrawings(page);
+    let arrive = () => {};
+    const isTime = new Promise<void>((resolve) => {
+      arrive = resolve;
+    });
+    await page.route(/coast-\d.*\.avif/, async (route) => {
+      await isTime;
+      await route.fallback();
+    });
+    await openAtlas(page);
+    await giveBack(page, await takeGraphics(page));
+    arrive();
+    expect(await drawingsAtRest()).toBeGreaterThan(0);
+  });
+});
+
+test("ends up with the finer coasts in full, however long each picture takes", async ({ page }) => {
+  // So long that they have only half appeared in the last picture that begins before they should all be there.
+  await page.addInitScript(() => {
+    const { drawArrays } = WebGL2RenderingContext.prototype;
+    WebGL2RenderingContext.prototype.drawArrays = function (mode, first, count) {
+      const start = performance.now();
+      // The Earth is a single triangle.
+      while (count === 3 && performance.now() - start < 320);
+      drawArrays.call(this, mode, first, count);
+    };
+  });
+  await openAtlas(page);
+  await choose(page, "Istanbul");
+  const { x, y } = await middleOfFreeSpace(page);
+  const coasts = async () => {
+    await expectStillness(page);
+    return page.screenshot({ clip: { x: Math.round(x) - 90, y: Math.round(y) - 90, width: 180, height: 180 } });
+  };
+  const before = await coasts();
+  // Everything is drawn once more.
+  await page.keyboard.press("Escape");
+  await choose(page, "Istanbul");
+  expect(before.equals(await coasts())).toBe(true);
 });
 
 test.describe("when the finer coasts do not load", () => {
