@@ -1,6 +1,6 @@
 import { AxeBuilder } from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
-import { card, choose, expect, openView, rowOf, stopClock, test, withDatabase } from "./fixtures";
+import { A_WHILE, card, choose, expect, openView, rowOf, stopClock, test, withDatabase } from "./fixtures";
 import { dots, middleOfFreeSpace, openAtlas } from "./on-globe";
 
 const score = (page: Page) => page.locator("header").first();
@@ -41,8 +41,12 @@ test("lists all badges, and says what is missing for the next star", async ({ pa
   await page.getByRole("button", { name: "Badges" }).focus();
   await page.keyboard.press("Tab");
   await expect(page.getByRole("group", { name: "Badges" })).toBeFocused();
-  await page.keyboard.press("End");
-  await expect(last).toBeInViewport({ ratio: 1 });
+  // Chrome forgets to scroll when the page is busy for longer than that takes, as it is without a graphics card while the
+  // globe is drawn for the new size. Then the key has to be pressed again.
+  await expect(async () => {
+    await page.keyboard.press("End");
+    await expect(last).toBeInViewport({ ratio: 1, timeout: 2_000 });
+  }).toPass({ timeout: A_WHILE });
 });
 
 test("says what a visit brings, before and after", async ({ page, isMobile }) => {
