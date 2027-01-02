@@ -6,6 +6,7 @@ import { daysAt, daysBefore } from "@/domain/plan";
 import type { Trip } from "@/domain/trip";
 import { PlanDays } from "../assistants/plan-days";
 import { useAtlas } from "./atlas-store";
+import { Capsule } from "./capsule";
 import { GuideLink } from "./outside-link";
 import { Stars } from "./stars";
 import { StopNumber } from "./stop-number";
@@ -28,26 +29,31 @@ export function TripRoute({ trip: { status, stops, start }, entries, onRead }: P
         const [before, entry] = [entryAt(i - 1), entryAt(i)];
         const visit = entry?.visits.find(({ stopId }) => stopId === stop.id);
         return (
-          <li key={stop.id} className="group/stop flex gap-x-3">
+          <li key={stop.id} className="group/stop flex gap-x-2.5">
             {/* The number, and the way to the next one. */}
-            <span className="flex flex-col items-center pt-2.5">
-              <StopNumber number={i + 1} isPlanned={isPlanned} />
+            <span className="flex flex-col items-center">
+              <span className="grid h-15 place-items-center">
+                <StopNumber number={i + 1} />
+              </span>
               <span
-                className={`-mb-2 w-0 flex-1 border-l-3 group-last/stop:hidden ${isPlanned ? "border-planned border-dashed" : "border-visited"}`}
+                className={`-my-3.5 w-0 flex-1 border-route/70 border-l group-last/stop:hidden ${isPlanned ? "border-dashed" : ""}`}
               />
             </span>
             {entry ? (
-              <div className="grid min-w-0 flex-1 justify-items-start gap-2 pb-3">
+              <div className="grid min-w-0 flex-1 justify-items-start gap-2.5 pb-4">
                 <button
                   type="button"
                   onClick={() => select(entry.city)}
-                  className="group flex w-full min-w-0 cursor-pointer flex-wrap items-baseline justify-between gap-x-4 rounded-lg pt-2.5 pb-0.5 text-left"
+                  className="row -mr-2 flex w-[calc(100%+0.5rem)] min-w-0 items-center gap-x-3 pr-2 text-left"
                 >
-                  <span className="display wrap-anywhere text-[1.0625rem] leading-snug underline decoration-2 decoration-line underline-offset-4 transition-colors group-hover:decoration-paper">
-                    {entry.city.name}
-                  </span>
-                  <span className="text-[0.8125rem] text-muted tabular-nums leading-snug">
-                    {visit?.start ? formatDateRange(visit.start, visit.end) : isPlanned && daysAt(stops, i)}
+                  <Capsule city={entry.city} className="size-14.5" />
+                  <span className="min-w-0 flex-1">
+                    <span className="wrap-anywhere block font-medium text-[0.9375rem] leading-snug">
+                      {entry.city.name}
+                    </span>
+                    <span className="block text-[0.8125rem] text-muted tabular-nums leading-snug">
+                      {visit?.start ? formatDateRange(visit.start, visit.end) : isPlanned && daysAt(stops, i)}
+                    </span>
                   </span>
                 </button>
                 {!isPlanned && visit?.rating && (
@@ -75,7 +81,7 @@ export function TripRoute({ trip: { status, stops, start }, entries, onRead }: P
                 )}
               </div>
             ) : (
-              <p className="display py-2.5 text-[1.0625rem] text-faint leading-snug">Unknown place</p>
+              <p className="py-4.5 text-[0.9375rem] text-faint leading-snug">Unknown place</p>
             )}
           </li>
         );

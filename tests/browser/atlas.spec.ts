@@ -1,5 +1,16 @@
 import { AxeBuilder } from "@axe-core/playwright";
-import { choose, expect, hasServer, results, rowOf, searchField, searchFor, test, withDatabase } from "./fixtures";
+import {
+  card,
+  choose,
+  expect,
+  hasServer,
+  results,
+  rowOf,
+  searchField,
+  searchFor,
+  test,
+  withDatabase,
+} from "./fixtures";
 
 const summary = "7 visited, 4 on the wishlist, all samples";
 
@@ -43,6 +54,43 @@ test("shows a chosen city and its record", async ({ page }) => {
   await expect(rowOf(page, "Istanbul")).not.toHaveAttribute("aria-current");
   await expect(page.getByRole("heading", { name: "Tokyo" })).toBeInViewport();
   await expect(page.getByText(/^Stop 2 of 4 on Across the Pacific\s*Planned for April\s–\sMay 2027$/)).toBeVisible();
+});
+
+test("changes everything at once for someone who has asked for less movement", async ({ page }) => {
+  await page.goto("./");
+  await choose(page, "Paris");
+  await card(page).getByRole("button", { name: "Edit" }).click();
+  const slow = await page.evaluate(() =>
+    [...document.querySelectorAll("main, main *")]
+      .filter((element) => getComputedStyle(element).transitionProperty !== "none")
+      .map(({ outerHTML }) => outerHTML.slice(0, 200)),
+  );
+  expect(slow).toEqual([]);
+});
+
+test("shows how many stars a visit has, also in the colours that someone has chosen for their whole system", async ({
+  page,
+}) => {
+  await page.goto("./");
+  await choose(page, "Paris");
+  const rating = page.getByText("Rated 4 out of 5").locator("..");
+  /** How strongly each star stands out from the page, from 0 to 255. */
+  const stars = () =>
+    rating.locator("svg").evaluateAll((all) =>
+      all.map((star) => {
+        const shadeOf = (colour: string) => Number(colour.match(/\d+/)?.[0]);
+        const page = shadeOf(getComputedStyle(document.documentElement).backgroundColor);
+        const { color, opacity } = getComputedStyle(star);
+        return Math.abs(shadeOf(color) - page) * Number(opacity);
+      }),
+    );
+  for (const forcedColors of ["none", "active"] as const) {
+    await page.emulateMedia({ forcedColors, colorScheme: "light" });
+    const [missing = 0, ...given] = (await stars()).toReversed();
+    expect(given).toHaveLength(4);
+    expect(Math.min(...given), forcedColors).toBeGreaterThan(200);
+    expect(missing, forcedColors).toBeLessThan(70);
+  }
 });
 
 test("tells which cities a trip without a date will lead to", async ({ page }) => {
@@ -148,10 +196,12 @@ test("scrolls the list but never the page, however many cities there are", async
 
   const list = (await page.getByRole("list").locator("..").boundingBox()) as { x: number; y: number; height: number };
   expect(list.height).toBeGreaterThan(200);
-  await expect(rowOf(page, "Tokyo")).not.toBeInViewport();
+  // Below the last city is what can be done with all of them together.
+  const last = page.locator("[data-part=list]").getByRole("button").last();
+  await expect(last).not.toBeInViewport();
   await page.mouse.move(list.x + 40, list.y + 40);
   await page.mouse.wheel(0, 5000);
-  await expect(rowOf(page, "Tokyo")).toBeInViewport({ ratio: 1 });
+  await expect(last).toBeInViewport({ ratio: 1 });
   expect(await page.locator("main").evaluate((main) => main.scrollTop)).toBe(0);
   const { content, shown, offset } = await page.evaluate(() => ({
     content: document.documentElement.scrollHeight,
@@ -228,15 +278,20 @@ test("never breaks a city's name in the middle of a word", async ({ page, isMobi
   }
 });
 
-test("keeps the names in the list whole when text is set to twice its size", async ({ page }) => {
+test("keeps the names of cities whole when text is set to twice its size", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("./");
   await expect(page.getByText(summary)).toBeVisible();
   await page.evaluate(() => {
     document.documentElement.style.fontSize = "200%";
   });
-  for (const name of ["Buenos Aires", "Mexico City", "New York"])
-    expect(await page.getByText(name, { exact: true }).evaluate(brokenWords)).toEqual([]);
+  const names = ["Buenos Aires", "Mexico City", "New York"];
+  for (const name of names) expect(await page.getByText(name, { exact: true }).evaluate(brokenWords)).toEqual([]);
+  for (const name of names) {
+    await choose(page, name);
+    // The landmark beside it makes room for it.
+    expect(await page.getByRole("heading", { name }).evaluate(brokenWords)).toEqual([]);
+  }
 });
 
 /** The words in an element's text that continue on another line. */
@@ -374,7 +429,7 @@ test("never scrolls sideways, down to the narrowest phones", async ({ page }) =>
       page.evaluate(() =>
         [...document.querySelectorAll("header, [data-part], section[aria-label='Selected city']")].flatMap((card) => {
           const { left, right } = card.getBoundingClientRect();
-          return [...card.querySelectorAll("*:not(svg *, .sr-only, .band > svg)")]
+          return [...card.querySelectorAll("*:not(svg *, .sr-only)")]
             .map((element) => ({ element, box: element.getBoundingClientRect() }))
             .filter(({ box }) => box.width > 0 && (box.left < left - 0.5 || box.right > right + 0.5))
             .map(({ element }) => `${element.tagName} ${element.textContent.slice(0, 40)}`);

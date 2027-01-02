@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { City } from "@/domain/city";
 import type { Year } from "@/domain/timeline";
 import { Button } from "./button";
+import { Capsules } from "./capsule";
 import { RouteMark } from "./route-mark";
 import { moveBetweenRows, ROW, ROWS } from "./rows";
 import type { Replay } from "./use-replay";
@@ -47,14 +48,9 @@ export function YearIndex({ years, undated, replay, onStart, onLeave }: Props) {
   return (
     <>
       {years.length > 0 && (
-        <div className="grid px-3 pb-3">
+        <div className="grid px-4 pb-3">
           {/* One and the same button for all three, so that it keeps the focus. */}
-          <Button
-            icon={replay.state === "running" ? "pause" : "play"}
-            isMain
-            onClick={onReplay}
-            className="lg:min-h-11"
-          >
+          <Button icon={replay.state === "running" ? "pause" : "play"} onClick={onReplay} className="lg:min-h-10">
             {replay.state === "running" ? "Pause" : replay.state === "paused" ? "Continue" : "Replay all years"}
           </Button>
         </div>
@@ -70,19 +66,20 @@ export function YearIndex({ years, undated, replay, onStart, onLeave }: Props) {
                 aria-pressed={year.year === current}
                 onFocus={() => setFocused(year.year)}
                 onClick={() => onYear(year)}
-                className={`${ROW} grid-cols-[3.75rem_minmax(0,1fr)]`}
+                className={`${ROW} grid-cols-[3.5rem_minmax(0,1fr)] items-start`}
               >
-                <span className="display text-2xl tabular-nums leading-tight">{year.year}</span>
+                <span className="display text-xl tabular-nums leading-6">{year.year}</span>
                 <span className="wrap-anywhere grid gap-y-1">
                   {trips.map(({ id, name }) => (
                     <span key={id} className="flex items-center gap-x-2.5">
+                      <span className="flex-1 font-medium text-[0.9375rem] leading-6">{name}</span>
                       <RouteMark isPlanned={false} />
-                      <span className="font-extrabold leading-tight">{name}</span>
                     </span>
                   ))}
-                  <span className="text-pretty text-[0.8125rem] text-muted leading-snug">
+                  <span className="text-pretty text-[0.8125rem] text-faint leading-5">
                     {year.cities.map(({ name }) => name).join(", ")}
                   </span>
+                  <Capsules cities={year.cities} most={5} />
                 </span>
               </button>
             </li>

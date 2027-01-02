@@ -5,7 +5,6 @@ import { isFlat, isSky, PLACED, placed } from "./scenery";
 import { FRAGMENT, VERTEX } from "./scenery-shaders";
 import { shaderLayer } from "./shader-layer";
 import type { Vector } from "./sphere";
-import type { Clearing } from "./stands";
 import { inPicture, LEAN, matrixOf, SUN, type Viewpoint } from "./view";
 
 const LIGHT: Vector = [-0.62, 0.65, 0.44];
@@ -13,12 +12,10 @@ const LIGHT: Vector = [-0.62, 0.65, 0.44];
 type Options = {
   viewpoint: () => Viewpoint;
   seconds: () => number;
-  /** Where the landmarks need the ground for themselves. */
-  clearings: (view: Viewpoint) => Clearing[];
 };
 
 /** Mountains, trees and clouds, and what swims on the sea. */
-export function sceneryLayer({ viewpoint, seconds, clearings }: Options): CustomLayerInterface {
+export function sceneryLayer({ viewpoint, seconds }: Options): CustomLayerInterface {
   /** Those that have been needed so far. */
   const models = new Map<Model, Shape>();
 
@@ -42,7 +39,7 @@ export function sceneryLayer({ viewpoint, seconds, clearings }: Options): Custom
     set("outline", radius * density);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
 
-    const drawn = [...placed(view, window, seconds(), clearings(view))].map(([model, list]) => {
+    const drawn = [...placed(view, window, seconds())].map(([model, list]) => {
       const shape = models.get(model) ?? shapeOf(gl, NATURE[model]);
       models.set(model, shape);
       gl.bindBuffer(gl.ARRAY_BUFFER, shape.places);

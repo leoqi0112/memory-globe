@@ -119,12 +119,9 @@ test("can be searched from the keyboard alone", async ({ page, isMobile }) => {
   await expect(cityName(page)).toHaveText("Rome");
   const card = page.getByRole("region", { name: "Selected city" });
   await expect(card).toBeFocused();
-  // The line at its edge turns as pale as the text, which shows where the focus is.
-  const colours = await card.evaluate((element) => [
-    getComputedStyle(element).borderColor,
-    getComputedStyle(element).color,
-  ]);
-  expect(colours[0]).toBe(colours[1]);
+  // The line at its edge turns pale, which shows where the focus is.
+  const edge = () => card.evaluate((element) => Number(getComputedStyle(element).borderTopColor.match(/\d+/)?.[0]));
+  expect(await edge()).toBeGreaterThan(150);
 
   // Escape first clears the search and only then closes the city. On a phone, the search has to go in between.
   await searchFor(page, "par");
@@ -133,6 +130,7 @@ test("can be searched from the keyboard alone", async ({ page, isMobile }) => {
   await expect(searchField(page)).toBeFocused();
   await expect(searchField(page)).toHaveValue("");
   if (isMobile) await page.keyboard.press("Escape");
+  else expect(await edge()).toBeLessThan(60);
   await expect(cityName(page)).toHaveCount(1);
   await page.keyboard.press("Escape");
   await expect(cityName(page)).toHaveCount(0);

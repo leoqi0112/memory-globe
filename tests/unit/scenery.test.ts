@@ -3,12 +3,11 @@ import { LIGHT, PARTS } from "@/features/globe/kit";
 import { type Model, NATURE } from "@/features/globe/nature";
 import { isFlat, isSky, type Kind, PLACED, placed, SCENERY } from "@/features/globe/scenery";
 import { dot, type Place, placeOf, type Vector, vectorOf } from "@/features/globe/sphere";
-import type { Clearing } from "@/features/globe/stands";
 import { slabOf, treeOf } from "@/features/globe/view";
 import { kilometres, pixelOf, readMap } from "./maps";
-import { OF_TRIPS, viewOf, WINDOW } from "./views";
+import { OF_TRAVELS, viewOf, WINDOW } from "./views";
 
-const AFLOAT: Kind[] = ["boats", "freighters", "liners", "whales", "icebergs", "waves"];
+const AFLOAT: Kind[] = ["whales", "icebergs", "waves"];
 const MOUNTAINS: Kind[] = ["alps", "crags", "highCrags", "highlands", "glaciers", "volcanoes", "smokingVolcanoes"];
 const TREES: Model[] = ["oak", "wideOak", "elm", "birch", "poplar", "pine", "spruce", "fir", "olive", "cypress"];
 const MODELS = Object.keys(NATURE) as Model[];
@@ -16,12 +15,8 @@ const MODELS = Object.keys(NATURE) as Model[];
 type Thing = { model: Model; at: Vector; tint: number; large: number; turn: number; lift: number; ground: number };
 
 /** Everything that is drawn there: where it is, how large, how far it is turned, and how high above what ground. */
-function drawn(
-  centre: Place,
-  size: number,
-  { seconds = 0, clearings }: { seconds?: number; clearings?: Clearing[] } = {},
-) {
-  return [...placed(viewOf(centre, size), WINDOW, seconds, clearings)].flatMap(([model, numbers]) =>
+function drawn(centre: Place, size: number, seconds = 0) {
+  return [...placed(viewOf(centre, size), WINDOW, seconds)].flatMap(([model, numbers]) =>
     Array.from({ length: numbers.length / PLACED }, (_, i): Thing => {
       const [x = 0, y = 0, z = 0, tint = 0, large = 0, turn = 0, lift = 0, ground = 0] = numbers.slice(i * PLACED);
       return { model, at: [x, y, z], tint, large, turn, lift, ground };
@@ -46,6 +41,11 @@ describe("what stands on the globe", () => {
         expect(size, kind).toBeLessThan(3);
         expect(spacing, kind).toBeGreaterThan(0);
       }
+  });
+
+  it("has no boats", () => {
+    const names = [...SCENERY.map(({ kind }) => kind), ...MODELS];
+    expect(names.filter((name) => /boat|ship|freighter|liner|sail|ferry/i.test(name))).toEqual([]);
   });
 
   it("is on land if it belongs there, and otherwise in the water", async () => {
@@ -157,23 +157,8 @@ describe("what is drawn of it", () => {
     expect(jumps.reduce((most, jump) => Math.max(most, jump))).toBeLessThan(0.55);
   });
 
-  it("leaves the ground free on which a landmark stands", () => {
-    const clearing = { at: vectorOf(EUROPE), reach: 0.08 };
-    // Less than this is not even a speck.
-    const beside = (things: Thing[]) =>
-      things.filter(
-        ({ at, model, large }) =>
-          !isSky(model) && large > 0.05 * treeOf(1080) && apart(at, clearing.at) < clearing.reach,
-      );
-    expect(beside(drawn(EUROPE, 1080)).length).toBeGreaterThan(3);
-    expect(beside(drawn(EUROPE, 1080, { clearings: [clearing] }))).toEqual([]);
-    // What stands further away stays as it is.
-    const far = ({ at }: Thing) => apart(at, clearing.at) > 0.25;
-    expect(drawn(EUROPE, 1080, { clearings: [clearing] }).filter(far)).toEqual(drawn(EUROPE, 1080).filter(far));
-  });
-
   it("includes clouds that come from the west, unless they would hide a city", () => {
-    const [before, after] = [0, 60].map((seconds) => only(drawn(ATLANTIC, 430, { seconds }), "cloud", "longCloud"));
+    const [before, after] = [0, 60].map((seconds) => only(drawn(ATLANTIC, 430, seconds), "cloud", "longCloud"));
     expect(before?.length).toBeGreaterThan(3);
     const [cloud] = before ?? [];
     const { lng, lat } = placeOf(cloud?.at as Vector);
@@ -184,22 +169,21 @@ describe("what is drawn of it", () => {
   });
 
   it("includes waves that come and go, while everything on land stays as it is", () => {
-    const waves = [0, 2, 4, 6].map((seconds) => drawn(ATLANTIC, 544, { seconds }).filter(({ model }) => isFlat(model)));
+    const waves = [0, 2, 4, 6].map((seconds) => drawn(ATLANTIC, 544, seconds).filter(({ model }) => isFlat(model)));
     for (const some of waves) expect(some.length).toBeGreaterThan(20);
     expect(new Set(waves.map((some) => some.map(({ at }) => at.join()).join(";"))).size).toBe(4);
-    const onLand = (seconds: number) => drawn(EUROPE, 1080, { seconds }).filter(({ ground }) => ground === 0);
+    const onLand = (seconds: number) => drawn(EUROPE, 1080, seconds).filter(({ ground }) => ground === 0);
     expect(onLand(6)).toEqual(onLand(0));
-    // The sea lies lower than the land, and ships go up and down on it.
-    const ship = (seconds: number) =>
-      only(drawn(ATLANTIC, 544, { seconds }), "boat", "blueBoat", "freighter", "liner")[0];
-    expect(ship(0)?.ground).toBe(-slabOf(544));
-    expect(ship(0)?.lift).not.toBe(ship(1)?.lift);
+    // The sea lies lower than the land, and whatever swims goes up and down on it.
+    const whale = (seconds: number) => only(drawn(ATLANTIC, 544, seconds), "whale")[0];
+    expect(whale(0)?.ground).toBe(-slabOf(544));
+    expect(whale(0)?.lift).not.toBe(whale(1)?.lift);
   });
 
   it("lets waves that are close together run with the same wind, and never stands one upright", () => {
     const wavesAt = (centre: Place) =>
       [0, 3, 6]
-        .flatMap((seconds) => drawn(centre, 1500, { seconds }))
+        .flatMap((seconds) => drawn(centre, 1500, seconds))
         .filter(({ model, at }) => isFlat(model) && apart(at, vectorOf(centre)) < 0.25);
     const oceans = [ATLANTIC, { lng: 80, lat: -20 }].map(wavesAt);
     for (const waves of oceans) {
@@ -235,7 +219,7 @@ describe("the shapes", () => {
         expect(Math.hypot(...facing), model).toBeCloseTo(1);
         expect(Number.isInteger(colour) && colour >= 0 && colour <= 0xffffff, model).toBe(true);
       }
-      expect(corners.filter(({ colour }) => OF_TRIPS.includes(colour)).length, model).toBe(0);
+      expect(corners.filter(({ colour }) => OF_TRAVELS.includes(colour)).length, model).toBe(0);
     }
   });
 

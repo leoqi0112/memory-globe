@@ -2,40 +2,22 @@
 @import "./fonts.css";
 
 @theme static {
-  /* These are the only colours in the app, beside those of the Earth. The black stays, and everything else stands on it. */
+  /* These are the only colours in the app, beside those of the Earth and of the capsules: matte black, and quiet on it. */
   --color-*: initial;
   --color-ink: #0c0c0d;
-  --color-panel: #1a1b21;
-  --color-raised: #282a33;
-  --color-line: #3b3e4a;
-  --color-paper: #f6f7fb;
-  --color-muted: #b9bcc9;
-  --color-faint: #999cab;
+  --color-panel: #141416;
+  --color-raised: #1f1f23;
+  --color-line: #313137;
+  --color-paper: #f5f5f7;
+  --color-muted: #a9aab3;
+  --color-faint: #8b8c96;
 
-  /* What something is about always has the same colour. The second one of each is its lower edge, which lies in the shade. */
+  /* Blue is for the cities that someone has visited, and aqua for their trips: it is the light of the routes. */
   --color-visited: #3d8bff;
-  --color-visited-edge: #1d58b8;
-  --color-wished: #ffc53d;
-  --color-wished-edge: #c4870f;
-  --color-planned: #ff8160;
-  --color-planned-edge: #c4502f;
-  --color-go: #63d154;
-  --color-go-edge: #37922c;
-  --color-level: #a183ff;
-  --color-level-edge: #6a45d6;
-  --color-notice: #ffd873;
+  --color-route: #2fe6f5;
+  --color-notice: #f5c76e;
 
-  /* The tokens of the cities shine: they are lighter at the top and deeper at the bottom. */
-  --color-paper-edge: #c3cee5;
-  --color-visited-light: #7cc0ff;
-  --color-visited-deep: #1f6cf0;
-  --color-wished-light: #fff0a6;
-  --color-wished-deep: #ee8f0c;
-  --color-planned-light: #ffb08f;
-  --color-planned-deep: #f4623c;
-
-  --font-display: "Paytone One", "Nunito", system-ui, sans-serif;
-  --font-sans: "Nunito", system-ui, sans-serif;
+  --font-sans: "Geist", system-ui, sans-serif;
 }
 
 /* A phone held sideways: too short for a sheet below the globe, so the list stands beside it. */
@@ -53,7 +35,6 @@
     background: var(--color-ink);
     color: var(--color-paper);
     color-scheme: dark;
-    font-weight: 600;
     scrollbar-color: var(--color-line) transparent;
     scrollbar-width: thin;
     -webkit-font-smoothing: antialiased;
@@ -65,7 +46,7 @@
   }
 
   :focus-visible {
-    outline: 3px solid var(--color-paper);
+    outline: 2px solid var(--color-paper);
     outline-offset: 2px;
   }
 
@@ -74,27 +55,36 @@
   }
 
   main:has(.maplibregl-canvas:focus-visible) .globe-space {
-    outline: 3px solid var(--color-paper);
+    outline: 2px solid var(--color-paper);
     outline-offset: -8px;
     border-radius: 1.25rem;
   }
+
+  /* Whoever has asked for less movement gets every change at once. */
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    ::before,
+    ::after {
+      /* biome-ignore lint/complexity/noImportantStyles: it has to win against the transitions of every single element */
+      transition: none !important;
+    }
+  }
 }
 
-/* The letters of everything that is not a text. They have only one weight. */
+/* The letters of a title: a little bolder than those of a text, and closer together. */
 @utility display {
-  font-family: var(--font-display);
-  font-weight: 400;
+  font-weight: 600;
+  letter-spacing: -0.02em;
 }
 
 /*
- * A window of the game. Its colour has to be a picture of that colour: on a computer without graphics hardware, Chrome
+ * A window above the globe. Its colour has to be a picture of that colour: on a computer without graphics hardware, Chrome
  * shows the wrong part of the globe as soon as a plain colour covers its whole width.
  */
 @utility window {
   background-image: linear-gradient(var(--color-panel), var(--color-panel));
-  border: 2px solid var(--color-line);
-  border-radius: 1.25rem;
-  box-shadow: 0 4px 0 var(--color-line);
+  border: 1px solid var(--color-line);
+  border-radius: 1.125rem;
 
   /* Here the colours that someone has chosen for their whole system count. */
   @media (forced-colors: active) {
@@ -107,44 +97,62 @@
   @apply window;
 
   @media (width < 64rem) and (height >= 32rem), (width < 64rem) and (orientation: portrait) {
-    border-width: 2px 0 0;
-    border-radius: 1.5rem 1.5rem 0 0;
-    box-shadow: none;
+    border-width: 1px 0 0;
+    border-radius: 1.25rem 1.25rem 0 0;
   }
 }
 
-/* The top of a panel, in the colour `--face`. It has to be a picture of that colour for the same reason. */
-@utility band {
-  background-image: linear-gradient(var(--face), var(--face));
-}
-
-/* A key that goes down when it is pressed. `--face` and `--edge` are its colours. */
-@utility key {
+/* Something to press. `--face` is its colour and `--edge` that of the fine line around it. */
+@utility press {
   background: var(--face, var(--color-raised));
-  /* Can only be seen in the colours that someone has chosen for their whole system. */
-  border: 2px solid transparent;
-  background-clip: border-box;
-  border-radius: 0.875rem;
-  box-shadow: 0 var(--depth, 3px) 0 var(--edge, #14151a);
+  border: 1px solid var(--edge, var(--color-line));
+  border-radius: 0.75rem;
   cursor: pointer;
   transition:
-    translate 80ms,
-    box-shadow 80ms,
     background-color 150ms,
-    filter 150ms;
+    border-color 150ms,
+    color 150ms;
 
-  &:hover {
-    filter: brightness(1.12);
+  @media (hover: hover) {
+    &:hover:not([aria-disabled="true"]) {
+      background: color-mix(in oklab, var(--face, var(--color-raised)) 90%, var(--color-muted));
+    }
   }
 
   &:active:not([aria-disabled="true"]) {
-    translate: 0 var(--depth, 3px);
-    box-shadow: 0 0 0 var(--edge, #14151a);
+    background: color-mix(in oklab, var(--face, var(--color-raised)) 82%, var(--color-muted));
+  }
+}
+
+/* A row of a list. Nothing surrounds it until it is pointed at or chosen. */
+@utility row {
+  /* Can only be seen once it is chosen. */
+  border: 1px solid transparent;
+  border-radius: 0.875rem;
+  cursor: pointer;
+  transition: background-color 150ms;
+
+  @media (hover: hover) {
+    &:hover {
+      background: color-mix(in oklab, var(--color-raised) 65%, transparent);
+    }
   }
 
-  @media (prefers-reduced-motion: reduce) {
-    transition: none;
+  &[aria-current="true"],
+  &[aria-pressed="true"] {
+    background: var(--color-raised);
+    border-color: var(--color-line);
+
+    @media (forced-colors: active) {
+      border-color: Highlight;
+    }
   }
+}
+
+/* Something that belongs together, inside a window. */
+@utility card {
+  border: 1px solid var(--color-line);
+  border-radius: 0.875rem;
 }
 
 /* Stays out of sight for a moment, but not for good, should whatever it waits for never happen. */
@@ -168,53 +176,27 @@
   mask-image: linear-gradient(transparent, black var(--above), black calc(100% - var(--below)), transparent);
 }
 
-/* A reward drops in, a little too far, and settles. */
-@utility drop-in {
-  animation: drop-in 450ms cubic-bezier(0.2, 1.4, 0.4, 1) both;
+/* Something that is only there for a moment comes in gently from above. */
+@utility settle {
+  animation: settle 400ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
 
   @media (prefers-reduced-motion: reduce) {
     animation: none;
   }
 }
 
-@keyframes drop-in {
+@keyframes settle {
   from {
-    translate: 0 -2.5rem;
-    scale: 0.7;
+    translate: 0 -0.75rem;
     opacity: 0;
   }
 }
 
-/* A piece of confetti flies to `--x` and `--y`, and then falls. */
-@utility confetti {
-  animation: confetti 1500ms cubic-bezier(0.15, 0.7, 0.35, 1) var(--wait, 0ms) both;
-
-  @media (prefers-reduced-motion: reduce) {
-    display: none;
-  }
-}
-
-@keyframes confetti {
-  0% {
-    translate: 0 0;
-    rotate: 0deg;
-    scale: 0;
-  }
-
-  15% {
-    scale: 1;
-  }
-
-  60% {
-    translate: var(--x) var(--y);
-    opacity: 1;
-  }
-
-  100% {
-    translate: calc(var(--x) * 1.08) calc(var(--y) + 7rem);
-    rotate: var(--turn);
-    opacity: 0;
-  }
+/* Letters right above the globe, which can be bright or dark there. */
+@utility above-globe {
+  text-shadow:
+    0 0 0.06em rgb(12 12 13 / 0.5),
+    0 0 0.5em rgb(12 12 13 / 0.45);
 }
 
 /*

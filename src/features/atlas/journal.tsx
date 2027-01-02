@@ -77,30 +77,26 @@ export function Journal({ entry, trips, worth }: { entry: CityEntry; trips: Trip
   return (
     <section ref={root} aria-label="Journal" className="flex flex-col gap-3">
       {canChange && (
-        <fieldset className="flex min-w-0 flex-wrap gap-2.5">
+        <fieldset className="flex min-w-0 flex-wrap gap-2">
           <legend className="sr-only">{city.name}</legend>
           {/* The second click of a double click would undo the first. */}
           <MarkButton
             mark="visited"
             isPressed={isVisited}
-            size="size-7"
             onClick={({ detail }) => detail < 2 && setVisited(!isVisited)}
-            className="relative h-13 gap-2 px-3 text-base"
+            className="h-12 basis-40 gap-2.5 px-3.5 text-[0.9375rem]"
           >
             Visited
             {!isVisited && worth > 0 && (
-              // On the corner of the key, where it takes no room. When it goes, nothing else moves.
-              <span className="absolute -top-2.5 right-2 rounded-full bg-go px-2 py-1 text-ink text-xs leading-none shadow-[0_2px_0_var(--color-go-edge)]">
-                +{worth} XP
-              </span>
+              // At the other end, where nothing moves when it goes.
+              <span className="ml-auto font-normal text-[0.8125rem] text-muted tabular-nums">+{worth} XP</span>
             )}
           </MarkButton>
           <MarkButton
             mark="wished"
             isPressed={wished}
-            size="size-7"
             onClick={({ detail }) => detail < 2 && setWished(city, !wished)}
-            className="h-13 gap-2 px-3 text-base"
+            className="h-12 basis-32 gap-2.5 px-3.5 text-[0.9375rem]"
           >
             Wishlist
           </MarkButton>

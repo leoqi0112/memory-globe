@@ -40,13 +40,13 @@ export function StoryCard({ trip, story, entries, children }: Props) {
 
   return (
     <Card kind="story" title={title}>
-      <div className="grid gap-4 leading-relaxed">
+      <div className="grid gap-4 text-[0.9375rem] leading-relaxed">
         <Paragraphs text={opening} />
         {chapters.map(({ city, text }, i) => (
           // biome-ignore lint/suspicious/noArrayIndexKey: a story never changes, it can only be replaced as a whole
           <section key={i}>
-            <h4 className="display mb-1.5 flex items-center gap-1.5 text-[1.0625rem] leading-tight">
-              <Icon name="pin" className="size-4.5 text-visited" />
+            <h4 className="display mb-1.5 flex items-center gap-1.5 leading-tight">
+              <Icon name="pin" className="size-4.5 text-faint" />
               <span className="wrap-anywhere">{city}</span>
             </h4>
             <Paragraphs text={text} />
@@ -54,15 +54,15 @@ export function StoryCard({ trip, story, entries, children }: Props) {
         ))}
         {closing && <Paragraphs text={closing} />}
         {highlights.length > 0 && (
-          <section className="rounded-xl bg-ink px-3.5 py-3">
-            <h4 className="display mb-2 text-base leading-tight">Highlights</h4>
+          <section className="border-line border-t pt-4">
+            <h4 className="display mb-2.5 leading-tight">Highlights</h4>
             <ul className="grid gap-2">
               {highlights.map(({ city, text }, i) => (
                 // biome-ignore lint/suspicious/noArrayIndexKey: as above
-                <li key={i} className="flex gap-2 text-[0.9375rem] leading-snug">
-                  <Icon name="star" className="mt-0.5 size-4 text-wished" />
+                <li key={i} className="flex gap-2.5 leading-snug">
+                  <Icon name="star" className="mt-1 size-3" />
                   <span className="wrap-anywhere">
-                    <strong className="font-extrabold">{city}:</strong> {text}
+                    <strong className="font-medium">{city}:</strong> {text}
                   </span>
                 </li>
               ))}

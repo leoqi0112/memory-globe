@@ -8,54 +8,8 @@ const CLOSEST_WAVES = 205;
 const KM2_OF_EARTH = 5.1e8;
 const EARTH = 6371;
 
-// Each ship and each whale has a part of the sea to itself. Longitude and latitude.
+// Each whale and each iceberg has a part of the sea to itself. Longitude and latitude.
 const AFLOAT = {
-  boats: [
-    ...[
-      [-64, 31],
-      [-16, -10],
-      [6, -33],
-      [70, 1],
-      [89, -10],
-      [150, 23],
-      [-150, 36],
-      [-116, -13],
-      [176, -23],
-      [18, 34.5],
-    ],
-    ...[
-      [-89, 25],
-      [135, 5],
-      [-46, 8],
-      [-75, 15],
-      [5, 41],
-      [33, 34],
-      [-162, 6],
-      [165, -34],
-      [58, -30],
-      [-88, -40],
-    ],
-  ],
-  freighters: [
-    [-45, 42],
-    [62, -27],
-    [116, 15],
-    [-128, 21],
-    [172, 37],
-    [-30, 17],
-    [2, 57],
-    [60, 12],
-    [-96, -28],
-    [-5, 46],
-  ],
-  liners: [
-    [-33, 27],
-    [40, -48],
-    [-138, 52],
-    [152, -46],
-    [-172, 14],
-    [100, -28],
-  ],
   whales: [
     [-36, 57],
     [-22, -36],

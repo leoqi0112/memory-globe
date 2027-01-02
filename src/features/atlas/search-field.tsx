@@ -29,7 +29,7 @@ export function SearchField({ ref, search, label, onEnter, onDown, onCancel }: P
       onBlur={({ currentTarget, relatedTarget }) => {
         if (typed === "" && !currentTarget.contains(relatedTarget)) search.close();
       }}
-      className="group absolute -top-0.5 -right-0.5 block w-11 data-open:inset-0 data-open:my-auto data-open:h-11 data-open:w-auto lg:static lg:mt-3! lg:w-auto"
+      className="group absolute top-0 -right-0.5 block w-11 data-open:inset-0 data-open:my-auto data-open:h-11 data-open:w-auto lg:static lg:mt-3! lg:w-auto"
     >
       <form
         // The browser knows best which Enter key ends a word that is being composed, and which one ends the search.
@@ -60,7 +60,7 @@ export function SearchField({ ref, search, label, onEnter, onDown, onCancel }: P
             onClick={search.open}
             onChange={({ target }) => search.type(target.value)}
             onKeyDown={onKeyDown}
-            className={`h-11 w-full appearance-none rounded-xl border-2 border-line bg-ink pl-10 text-base text-paper transition-[border-color] placeholder:text-muted lg:outline-none lg:focus:border-paper [&::-webkit-search-cancel-button]:hidden ${isOpen ? "pr-3 outline-none focus:border-paper lg:pr-11" : "max-lg:cursor-pointer max-lg:border-transparent max-lg:bg-raised max-lg:px-0 max-lg:text-transparent max-lg:placeholder:text-transparent"}`}
+            className={`h-11 w-full appearance-none rounded-xl border border-line bg-ink pl-10 text-base text-paper transition-[border-color] placeholder:text-muted lg:text-[0.9375rem] lg:outline-none lg:focus:border-muted [&::-webkit-search-cancel-button]:hidden ${isOpen ? "pr-3 outline-none focus:border-muted lg:pr-11" : "max-lg:cursor-pointer max-lg:border-transparent max-lg:bg-transparent max-lg:px-0 max-lg:text-transparent max-lg:placeholder:text-transparent"}`}
           />
           {typed && (
             <button
@@ -80,7 +80,7 @@ export function SearchField({ ref, search, label, onEnter, onDown, onCancel }: P
           <button
             type="button"
             onClick={onCancel}
-            className="-mr-1 h-11 cursor-pointer rounded-xl px-3 font-extrabold text-[0.9375rem] text-paper focus-visible:-outline-offset-2 lg:hidden"
+            className="-mr-1 h-11 cursor-pointer rounded-xl px-3 font-medium text-[0.9375rem] text-paper focus-visible:-outline-offset-2 lg:hidden"
           >
             Cancel
           </button>

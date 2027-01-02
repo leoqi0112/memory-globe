@@ -29,18 +29,15 @@ export function JobNews({ trips, openId, onOpen }: Props) {
   const job = ended && jobs[ended];
   const trip = trips.find(({ id }) => id === ended);
   if (!trip || !job || isOpen || (job.step.at !== "done" && job.step.at !== "failed")) return null;
-  const { icon, colour } = ASSISTANTS[job.kind];
   return (
     <button
       type="button"
       onClick={() => onOpen(trip.id)}
-      className="key drop-in pointer-events-auto flex max-w-full items-center gap-3 rounded-[1.25rem]! border-line! py-2 pr-4 pl-2.5 text-left [--edge:var(--color-line)] [--face:var(--color-panel)]"
+      className="press settle pointer-events-auto flex max-w-full items-center gap-3 rounded-[1.125rem]! py-2.5 pr-4 pl-3.5 text-left [--face:var(--color-panel)]"
     >
-      <span className={`grid size-9 shrink-0 place-items-center rounded-[0.625rem] text-ink ${colour}`}>
-        <Icon name={icon} className="size-5.5" />
-      </span>
+      <Icon name={ASSISTANTS[job.kind].icon} className="size-5 text-route" />
       <span className="min-w-0">
-        <span className="display block text-[1.0625rem] leading-tight">{TITLES[job.kind][job.step.at]}</span>
+        <span className="block font-medium text-[0.9375rem] leading-snug">{TITLES[job.kind][job.step.at]}</span>
         <span className="wrap-anywhere block text-[0.8125rem] text-muted leading-snug">{trip.name}</span>
       </span>
     </button>

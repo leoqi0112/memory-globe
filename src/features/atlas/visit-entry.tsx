@@ -40,16 +40,16 @@ export function VisitEntry({ visit, trips, isOpen, onOpen, onClose, onChange, on
     <li
       data-visit={visit.id}
       onKeyDown={onKeyDown}
-      className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-3 rounded-2xl bg-raised p-3.5 shadow-[0_3px_0_#14151a] @xl:data-[open=false]:grid-cols-[15rem_minmax(0,1fr)_auto]"
+      className="card grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-3 p-3.5 @xl:data-[open=false]:grid-cols-[15rem_minmax(0,1fr)_auto]"
       data-open={isOpen}
     >
       <div id={id} className="grid content-start gap-1 text-muted text-sm leading-snug">
-        {visit.start && <p className="font-extrabold text-paper">{formatDateRange(visit.start, visit.end)}</p>}
+        {visit.start && <p className="font-medium text-paper">{formatDateRange(visit.start, visit.end)}</p>}
         {/* If the trip has dates, it says as much as is known. */}
         {!visit.start && !(isOnTrip && stop.trip.start) && <p>Date not recorded</p>}
         {!isOpen && visit.rating !== null && (
           <p>
-            <Stars count={visit.rating} of={5} className="size-4.5" />
+            <Stars count={visit.rating} of={5} />
             <span className="sr-only">Rated {visit.rating} out of 5</span>
           </p>
         )}
@@ -63,7 +63,7 @@ export function VisitEntry({ visit, trips, isOpen, onOpen, onClose, onChange, on
           isMain={isOpen}
           aria-describedby={id}
           onClick={() => (isOpen ? stay.check() && onClose() : onOpen())}
-          className={`@xl:order-last self-start [--depth:2px] ${isOpen ? "" : "[--face:var(--color-line)]"}`}
+          className="@xl:order-last self-start"
         >
           {isOpen ? "Done" : "Edit"}
         </Button>

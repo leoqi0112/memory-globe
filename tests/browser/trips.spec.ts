@@ -135,8 +135,8 @@ test("shows a trip as a whole, and nothing beside it", async ({ page }) => {
   await openAtlas(page);
   await openTrip(page, "London to Cairo");
   await expect.poll(async () => (await dots(page)).length).toBe(4);
-  const { dots: found, line, dashes, wishes, planes } = await look(page);
-  expect(line).toBeGreaterThan(LINE);
+  const { dots: found, lines, dashes, wishes, planes } = await look(page);
+  expect(lines.length).toBeGreaterThan(LINE);
   expect({ dashes, wishes, planes: planes.length }).toEqual({ dashes: [], wishes: [], planes: 1 });
   const { x, y } = await middleOfFreeSpace(page);
   // As large as possible, with some room at the edges.
@@ -364,7 +364,7 @@ test("deletes a trip, and brings it back unharmed", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Undo" })).toBeFocused();
   await expect.poll(async () => (await stored(page, "trips")).length).toBe(1);
   // The globe goes along.
-  await expect.poll(async () => (await look(page)).line).toBe(0);
+  await expect.poll(async () => (await look(page)).lines.length).toBe(0);
   await page.keyboard.press("Enter");
   await expect(heading(page)).toHaveText("London to Cairo");
   await expect.poll(() => stored(page, "trips")).toEqual(before);
@@ -512,7 +512,7 @@ test.describe("with movement", () => {
     await expectRest(page);
     const after = await look(page);
     expect(after.dots).toHaveLength(4);
-    expect(after.line).toBeGreaterThan(2 * before.line);
+    expect(after.lines.length).toBeGreaterThan(2 * before.lines.length);
     expect(after.planes).toHaveLength(1);
   });
 

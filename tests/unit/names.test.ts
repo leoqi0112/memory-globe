@@ -5,7 +5,6 @@ import type { CityId } from "@/domain/ids";
 import { type Label, sidesAtRest, sidesInPassing, sidesInSight, squaresUnder } from "@/features/globe/names";
 import { type Leg, routesOf } from "@/features/globe/routes";
 import { middleOf, type Place, vectorOf } from "@/features/globe/sphere";
-import type { Box } from "@/features/globe/stands";
 import { locate, radiusForOutline, type Viewpoint } from "@/features/globe/view";
 import { aTrip, stopsAt } from "./records";
 import { viewOf as viewIn } from "./views";
@@ -98,19 +97,6 @@ describe("the side of a name on a globe at rest", () => {
   it("is of no concern to the others when a name fits nowhere", () => {
     const [long, short] = [{ ...labelOf(PARIS), length: 2000 }, labelOf(ISTANBUL)];
     expect(sidesAtRest([long, short], new Set(), europe, FRAME).get(ISTANBUL)?.side).toBe("right");
-  });
-
-  it("is one where it covers none of the landmarks, if there is one", () => {
-    const { x, y } = locate(vectorOf(cityOf(PARIS)), europe) ?? { x: 0, y: 0 };
-    const sideBeside = (...landmarks: Box[]) =>
-      sidesAtRest([labelOf(PARIS)], new Set(), europe, FRAME, landmarks).get(PARIS)?.side;
-    const right = { left: x + 20, top: y - 40, right: x + 90, bottom: y + 40 };
-    const left = { ...right, left: x - 90, right: x - 20 };
-    expect(sideBeside()).toBe("right");
-    expect(sideBeside(right)).toBe("left");
-    expect(sideBeside(right, left)).toBe("below");
-    // The one of the city itself stands behind its token.
-    expect(sideBeside(right, left, { left: x - 40, top: y - 90, right: x + 40, bottom: y - 8 })).toBe("below");
   });
 
   it("has room for the second line of a name as well", () => {

@@ -1,11 +1,13 @@
 import type { StyleSpecification } from "maplibre-gl";
 import { besideToken, FONT, LETTERS, LINE_HEIGHT, SECOND_LINE } from "./names";
+import { readColour } from "./shader-layer";
 
 /**
  * The tokens of the cities and their names. The Earth and the routes below them are layers of our own. `colour` looks up
  * one of the app's colours.
  */
 export function mapStyle(colour: (name: string) => string): StyleSpecification {
+  const [red, green, blue] = readColour(colour("ink")).map((part) => 255 * part) as [number, number, number];
   return {
     version: 8,
     projection: { type: "globe" },
@@ -49,7 +51,11 @@ export function mapStyle(colour: (name: string) => string): StyleSpecification {
           "text-padding": 1,
           "symbol-sort-key": ["get", "rank"],
         },
-        paint: { "text-color": colour("paper"), "text-halo-color": colour("ink"), "text-halo-width": 2.5 },
+        // Soft enough to go with the light letters, and dark enough for the brightest land.
+        paint: {
+          ...{ "text-color": colour("paper"), "text-halo-color": ["rgba", red, green, blue, 0.8] },
+          ...{ "text-halo-width": 1.75, "text-halo-blur": 0.75 },
+        },
       },
       // Invisible, but the names keep clear of it, so that none covers another city's token.
       {

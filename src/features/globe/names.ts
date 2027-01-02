@@ -3,28 +3,27 @@ import type { City } from "@/domain/city";
 import type { CityId } from "@/domain/ids";
 import type { Leg } from "./routes";
 import { vectorOf } from "./sphere";
-import type { Box } from "./stands";
 import { type Frame, locate, type Point, piecesOf, type Viewpoint } from "./view";
 
-/** The second font has the few letters that are missing from the first. */
-export const FONT = ["Paytone One", "Nunito"];
+/** MapLibre takes from its name how bold it is. */
+export const FONT = ["Geist Semibold"];
 /** The size of the letters in pixels. */
-export const LETTERS = 15;
+export const LETTERS = 14;
 /** The same for what stands in a second line below some of the names, compared with the first. */
 export const SECOND_LINE = 0.8;
-/** How high a line is, in letters. That leaves room for the tail of a y above the dark edge of the second line. */
-export const LINE_HEIGHT = 1.15;
-/** Their dark edge makes a name a little larger on all sides. */
-const EDGE = 2.5;
+/** How high a line is, in letters. That leaves room for the tail of a y above the shadow of the second line. */
+export const LINE_HEIGHT = 1.2;
+/** Their shadow makes a name a little larger on all sides. */
+const EDGE = 2;
 /**
  * How far a name is from the middle of its token, in letters. The chosen city has a ring around it. A little closer, and
  * MapLibre would leave out every name above or below its token, because it counts more than the letters themselves.
  */
-const DISTANCE = 1.05;
+const DISTANCE = 1;
 const DISTANCE_WHEN_CHOSEN = 1.55;
 /** How far names keep away from the middle of another token or of the ring, in pixels. That leaves a gap beside them. */
-const TOKEN = 12;
-const RING = 19;
+const TOKEN = 11;
+const RING = 18;
 
 type Side = {
   name: string;
@@ -85,6 +84,9 @@ export function squaresUnder(legs: Leg[], view: Viewpoint, { width, height }: Fr
   }
   return squares;
 }
+
+/** A part of the window, in pixels. */
+type Box = { left: number; top: number; right: number; bottom: number };
 
 /** The mark of a city and its name. */
 export type Label = {
@@ -154,23 +156,22 @@ const CUT_OFF = 100_000;
 
 /**
  * The one side for each name on a globe that is at rest, the most important names first: where it is whole, covers neither
- * another name nor a token nor one of the `landmarks`, and is as far as possible away from the lines. If there were
- * several sides to choose from, MapLibre would leave a name where it was in the view before, however bad that place has
- * become. `isWhole` is false where a window would cover a part of the name on every side.
+ * another name nor a token, and is as far as possible away from the lines. If there were several sides to choose from,
+ * MapLibre would leave a name where it was in the view before, however bad that place has become. `isWhole` is false where
+ * a window would cover a part of the name on every side.
  */
 export function sidesAtRest(
   labels: Label[],
   lines: Set<number>,
   view: Viewpoint,
   frame: Frame,
-  landmarks: Box[] = [],
 ): Map<CityId, { side: string; isWhole: boolean }> {
   const seen = labels.flatMap((label) => {
     const token = locate(vectorOf(label.city), view);
     const size = 2 * (label.isChosen ? RING : TOKEN);
     return token ? [{ label, token, mark: around(token, size, size) }] : [];
   });
-  const taken = [...seen.map(({ mark }) => mark), ...landmarks];
+  const taken = seen.map(({ mark }) => mark);
   const sides = new Map<CityId, { side: string; isWhole: boolean }>();
 
   for (const { label, token, mark } of seen) {

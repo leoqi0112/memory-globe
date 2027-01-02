@@ -7,6 +7,7 @@ import { AssistantHints } from "../assistants/assistant-hints";
 import { type Job, useJobs } from "../assistants/jobs";
 import { useAtlas } from "./atlas-store";
 import { Button } from "./button";
+import { Capsules } from "./capsule";
 import { RouteMark } from "./route-mark";
 import { moveBetweenRows, ROW, ROWS, rowId } from "./rows";
 
@@ -39,8 +40,8 @@ export function TripIndex({ trips, entries, nameOf, selectedId, onLeave }: Props
   return (
     <>
       {canChange && (
-        <div className="grid px-3 pb-3">
-          <Button icon="plus" isMain onClick={startTrip} className="lg:min-h-11">
+        <div className="grid px-4 pb-3">
+          <Button icon="plus" onClick={startTrip} className="lg:min-h-10">
             New trip
           </Button>
         </div>
@@ -48,7 +49,7 @@ export function TripIndex({ trips, entries, nameOf, selectedId, onLeave }: Props
       {/* Always present, because screen readers announce a change to a region but not the arrival of a new one. */}
       <div role="status">
         {deletedTrip && (
-          <p className="flex items-center gap-4 px-3 pb-3 text-[0.8125rem] text-muted">
+          <p className="flex items-center gap-4 px-4 pb-3 text-[0.8125rem] text-muted">
             <span className="wrap-anywhere">“{deletedTrip.name}” deleted</span>
             <Button
               // In place of its row, so that the focus finds it.
@@ -71,20 +72,25 @@ export function TripIndex({ trips, entries, nameOf, selectedId, onLeave }: Props
               aria-current={trip.id === selectedId ? "true" : undefined}
               onFocus={() => setFocusedId(trip.id)}
               onClick={() => selectTrip(trip.id)}
-              className={`${ROW} grid-cols-[auto_minmax(min(7rem,50%),1fr)_auto]`}
+              className={`${ROW} grid-cols-[minmax(min(7rem,50%),1fr)_auto] gap-y-1`}
             >
-              <RouteMark isPlanned={trip.status === "planned"} />
-              <span className="display wrap-anywhere min-w-0 text-[1.0625rem] leading-tight">{trip.name}</span>
-              <span className="text-right text-[0.8125rem] text-muted tabular-nums leading-tight">
-                {newsOf(jobs[trip.id]) ?? (
-                  <>
-                    {trip.status === "planned" ? "Planned" : "Completed"}
-                    {trip.start && ` ${yearOf(trip.end ?? trip.start)}`}
-                  </>
-                )}
+              <span className="wrap-anywhere min-w-0 font-medium text-[0.9375rem] leading-tight">{trip.name}</span>
+              <span className="flex items-center gap-2 text-right text-[0.8125rem] text-muted tabular-nums leading-tight">
+                <span>
+                  {newsOf(jobs[trip.id]) ?? (
+                    <>
+                      {trip.status === "planned" ? "Planned" : "Completed"}
+                      {trip.start && ` ${yearOf(trip.end ?? trip.start)}`}
+                    </>
+                  )}
+                </span>
+                <RouteMark isPlanned={trip.status === "planned"} />
               </span>
-              <span className="wrap-anywhere col-span-2 col-start-2 text-pretty text-[0.8125rem] text-faint leading-snug">
+              <span className="wrap-anywhere col-span-2 text-pretty text-[0.8125rem] text-faint leading-snug">
                 {trip.stops.map(({ cityId }) => nameOf(cityId) ?? "Unknown place").join(", ") || "No stops yet"}
+              </span>
+              <span className="col-span-2 empty:hidden">
+                <Capsules cities={citiesOf(trip, entries)} />
               </span>
             </button>
           </li>
@@ -100,6 +106,12 @@ export function TripIndex({ trips, entries, nameOf, selectedId, onLeave }: Props
   );
 }
 
+/** The places it leads to, each of them once. */
+const citiesOf = ({ stops }: Trip, entries: CityEntry[]) =>
+  [...new Set(stops.map(({ cityId }) => cityId))].flatMap(
+    (id) => entries.find(({ city }) => city.id === id)?.city ?? [],
+  );
+
 /** How far an assistant is with a trip. That matters more than its year while someone waits for it. */
 function newsOf(job: Job | undefined) {
   if (!job || job.step.at === "asking") return null;
@@ -107,7 +119,7 @@ function newsOf(job: Job | undefined) {
   if (job.step.at === "working") return isPlan ? "Planning…" : "Writing…";
   const isReady = job.step.at === "done";
   return (
-    <strong className={isReady ? "text-go" : "text-notice"}>
+    <strong className={`font-medium ${isReady ? "text-route" : "text-notice"}`}>
       {isPlan ? "Plan" : "Story"} {isReady ? "ready" : "failed"}
     </strong>
   );

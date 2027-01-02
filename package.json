@@ -18,8 +18,7 @@
   },
   "dependencies": {
     "@anthropic-ai/sdk": "1.25.0",
-    "@fontsource-variable/nunito": "6.0.2",
-    "@fontsource/paytone-one": "6.0.2",
+    "@fontsource-variable/geist": "6.0.2",
     "idb": "8.0.4",
     "maplibre-gl": "6.23.1",
     "next": "16.5.3",

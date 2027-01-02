@@ -2,6 +2,7 @@ import type { ReactNode, Ref } from "react";
 import { type Atlas, entryOf } from "@/domain/atlas";
 import type { City } from "@/domain/city";
 import { CityRow } from "./city-row";
+import { LINK } from "./outside-link";
 import { moveBetweenRows, ROWS } from "./rows";
 import type { Search } from "./use-search";
 
@@ -48,7 +49,7 @@ export function SearchResults({ ref, search, atlas, onSelect, onLeave }: Props) 
       {inAtlas.length > 0 && rows(inAtlas)}
       {others.length > 0 && (
         <>
-          <h2 className="px-4 pt-3 pb-2 font-extrabold text-[0.8125rem] text-muted">Not in your atlas yet</h2>
+          <h2 className="px-4 pt-3 pb-1.5 font-medium text-[0.8125rem] text-faint">Not in your atlas yet</h2>
           {rows(others)}
         </>
       )}
@@ -56,11 +57,7 @@ export function SearchResults({ ref, search, atlas, onSelect, onLeave }: Props) 
       {list === "failed" && (
         <Note>
           The list of further places could not be loaded.{" "}
-          <button
-            type="button"
-            onClick={search.load}
-            className="cursor-pointer rounded-sm font-extrabold text-paper underline decoration-2 decoration-faint underline-offset-4 hover:decoration-paper"
-          >
+          <button type="button" onClick={search.load} className={`${LINK} text-paper`}>
             Try again
           </button>
         </Note>

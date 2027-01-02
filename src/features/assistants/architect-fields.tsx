@@ -3,6 +3,7 @@ import type { PlanWishes } from "@/ai/architect";
 import { daysLater, formatDateRange } from "@/domain/dates";
 import { INTERESTS, type Interest, LONGEST_PLAN, PACES, type Pace } from "@/domain/plan";
 import type { Trip } from "@/domain/trip";
+import { CHOSEN } from "../atlas/button";
 import { Icon, type IconName } from "../atlas/icon";
 import { FIELD, LABEL } from "../atlas/note-field";
 
@@ -49,7 +50,7 @@ export function ArchitectFields({ trip, firstStop, wishes, onChange }: Props) {
               icon={INTEREST[interest].icon}
               isOn={interests.includes(interest)}
               onClick={() => wish({ interests: toggled(interest) })}
-              className="flex-col gap-1 px-1 py-2 text-[0.8125rem]"
+              className="flex-col gap-1.5 px-1 py-2.5 text-[0.8125rem]"
             >
               {INTEREST[interest].name}
             </Toggle>
@@ -66,7 +67,9 @@ export function ArchitectFields({ trip, firstStop, wishes, onChange }: Props) {
         >
           <span className="flex-1">
             The order may change
-            <span className="block font-semibold text-[0.8125rem] opacity-80">{firstStop} stays the first stop</span>
+            <span className="mt-0.5 block font-normal text-[0.8125rem] opacity-70">
+              {firstStop} stays the first stop
+            </span>
           </span>
         </Toggle>
       )}
@@ -114,7 +117,7 @@ function Days({ value, least, onChange }: { value: number; least: number; onChan
     <div className="flex items-stretch gap-2">
       <Step label="One day less" icon="minus" isOff={value <= least} onClick={() => step(-1)} />
       <label
-        className={`${FIELD} display flex h-12 flex-1 items-center justify-center gap-2 text-xl focus-within:border-paper`}
+        className={`${FIELD} flex h-11 flex-1 items-center justify-center gap-1.5 font-medium focus-within:border-muted`}
       >
         <input
           type="number"
@@ -149,14 +152,11 @@ const Step = ({ label, icon, isOff, onClick }: StepProps) => (
     aria-label={label}
     aria-disabled={isOff}
     onClick={onClick}
-    className="key grid w-14 place-items-center aria-disabled:cursor-default aria-disabled:text-line aria-disabled:hover:filter-none"
+    className="press grid w-12 place-items-center aria-disabled:cursor-default aria-disabled:text-line"
   >
     <Icon name={icon} />
   </button>
 );
-
-/** Whatever is chosen has the colour of a trip that is planned. */
-const CHOSEN = "[--edge:var(--color-planned-edge)] [--face:var(--color-planned)] text-ink";
 
 function Paces({ value, onChange }: { value: Pace; onChange: (pace: Pace) => void }) {
   const group = useId();
@@ -165,7 +165,7 @@ function Paces({ value, onChange }: { value: Pace; onChange: (pace: Pace) => voi
       {PACES.map((pace) => (
         <label
           key={pace}
-          className={`key relative flex h-12 flex-1 items-center justify-center px-3 font-extrabold text-sm has-focus-visible:outline-3 has-focus-visible:outline-paper has-focus-visible:outline-offset-2 forced-colors:has-checked:border-[Highlight] ${pace === value ? CHOSEN : ""}`}
+          className={`press relative flex h-11 flex-1 items-center justify-center px-3 font-medium text-sm has-focus-visible:outline-2 has-focus-visible:outline-paper has-focus-visible:outline-offset-2 ${pace === value ? CHOSEN : "[--face:transparent]"}`}
         >
           <input
             type="radio"
@@ -188,7 +188,7 @@ const Toggle = ({ icon, isOn, onClick, className, children }: ToggleProps) => (
     type="button"
     aria-pressed={isOn}
     onClick={onClick}
-    className={`key flex min-w-0 items-center justify-center font-extrabold leading-tight forced-colors:aria-pressed:border-[Highlight] ${isOn ? CHOSEN : ""} ${className}`}
+    className={`press flex min-w-0 items-center justify-center font-medium leading-tight ${isOn ? CHOSEN : "[--face:transparent]"} ${className}`}
   >
     <Icon name={icon} />
     {children}

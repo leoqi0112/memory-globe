@@ -1,10 +1,9 @@
 import type { KeyboardEvent } from "react";
 
 /** A row of a list that opens something: a city, a trip or a year. */
-export const ROW =
-  "key grid min-h-12 w-full items-center gap-x-3 px-3 py-1.5 text-left aria-pressed:border-paper aria-[current]:border-paper";
+export const ROW = "row grid min-h-12 w-full items-center gap-x-3 px-2.5 py-2 text-left";
 /** The list around them. */
-export const ROWS = "grid gap-2 px-3 pb-1";
+export const ROWS = "grid gap-0.5 px-1.5 pb-1";
 
 /** The row of a city or a trip, so that the focus can go back to it. */
 export const rowId = (id: string) => `row-${id}`;

@@ -13,9 +13,10 @@ import {
   type Trip,
 } from "@/domain/trip";
 import { useAtlas } from "./atlas-store";
-import { Button } from "./button";
+import { Button, CHOSEN } from "./button";
 import { Icon, type IconName } from "./icon";
 import { FIELD, FieldsEnd, LABEL, NoteField } from "./note-field";
+import { LINK } from "./outside-link";
 import { RouteMark } from "./route-mark";
 import { StayFields, type StayInput } from "./stay-fields";
 import { StopNumber } from "./stop-number";
@@ -46,13 +47,13 @@ export function TripFields({ trip, stay, nameOf, onFind, onDelete }: Props) {
             setName(target.value);
             saveTrip(named(trip, target.value, nameOf));
           }}
-          className={`${FIELD} mt-1.5 h-11 w-full px-3 font-extrabold`}
+          className={`${FIELD} mt-1.5 h-11 w-full px-3`}
         />
       </label>
       <div>
         <Status trip={trip} />
         <p className="mt-2 min-h-5 text-[0.8125rem] text-faint leading-5">
-          {isMade && "The cities on it count as visited."}
+          {isMade ? "The cities on it count as visited." : "The globe shows its route in dashes."}
         </p>
       </div>
       <StayFields stay={stay} remark={isToCome && "This date is still to come."} />
@@ -72,29 +73,21 @@ export function TripFields({ trip, stay, nameOf, onFind, onDelete }: Props) {
   );
 }
 
-const STATUSES: { status: Trip["status"]; label: string; colours: string }[] = [
-  {
-    status: "planned",
-    label: "Planned",
-    colours: "has-checked:[--edge:var(--color-planned-edge)] has-checked:[--face:var(--color-planned)]",
-  },
-  {
-    status: "completed",
-    label: "Completed",
-    colours: "has-checked:[--edge:var(--color-visited-edge)] has-checked:[--face:var(--color-visited)]",
-  },
+const STATUSES: { status: Trip["status"]; label: string }[] = [
+  { status: "planned", label: "Planned" },
+  { status: "completed", label: "Completed" },
 ];
 
 function Status({ trip }: { trip: Trip }) {
   const saveTrip = useAtlas((state) => state.saveTrip);
   const group = useId();
   return (
-    <fieldset className="flex min-w-0 flex-wrap gap-2.5">
+    <fieldset className="flex min-w-0 flex-wrap gap-2">
       <legend className="sr-only">Status</legend>
-      {STATUSES.map(({ status, label, colours }) => (
+      {STATUSES.map(({ status, label }) => (
         <label
           key={status}
-          className={`key relative flex h-12 flex-auto items-center justify-center gap-2 px-3 font-extrabold text-sm has-checked:text-ink has-focus-visible:outline-3 has-focus-visible:outline-paper has-focus-visible:outline-offset-2 forced-colors:has-checked:border-[Highlight] ${colours}`}
+          className={`press relative flex h-11 flex-auto items-center justify-center gap-2.5 px-3 font-medium text-sm has-focus-visible:outline-2 has-focus-visible:outline-paper has-focus-visible:outline-offset-2 ${trip.status === status ? CHOSEN : "[--face:transparent]"}`}
         >
           <input
             type="radio"
@@ -103,8 +96,7 @@ function Status({ trip }: { trip: Trip }) {
             onChange={() => saveTrip({ ...trip, status })}
             className="sr-only"
           />
-          {/* On a key of its own colour, the line would not be seen. */}
-          {trip.status === status ? <Icon name="check" /> : <RouteMark isPlanned={status === "planned"} />}
+          <RouteMark isPlanned={status === "planned"} />
           {label}
         </label>
       ))}
@@ -148,20 +140,12 @@ function Stops({ trip, nameOf, onFind }: { trip: Trip; nameOf: NameOf; onFind: (
   return (
     <section ref={root} aria-label="Stops">
       {/* At the top, where it can be seen on a phone while someone chooses one city after another on the globe. */}
-      <p
-        role="status"
-        className="wrap-anywhere rounded-2xl bg-ink px-3.5 py-2.5 text-pretty text-muted text-sm leading-relaxed"
-      >
+      <p role="status" className="wrap-anywhere text-pretty text-muted text-sm leading-relaxed">
         {stops.length < MOST_STOPS ? (
           <>
             {last ? `After ${nameAt(last)}, choose the next city` : "Choose the first city"} on the globe
             <span className="max-lg:hidden"> or in the list</span>, or{" "}
-            <button
-              type="button"
-              data-part="find"
-              onClick={onFind}
-              className="cursor-pointer rounded-sm font-extrabold text-paper underline decoration-2 decoration-faint underline-offset-4 hover:decoration-paper"
-            >
+            <button type="button" data-part="find" onClick={onFind} className={`${LINK} text-paper`}>
               find it by name
             </button>
             .
@@ -172,13 +156,11 @@ function Stops({ trip, nameOf, onFind }: { trip: Trip; nameOf: NameOf; onFind: (
       </p>
       <ol className="mt-3 grid gap-2 empty:hidden">
         {stops.map((stop, i) => (
-          <li
-            key={stop.id}
-            data-stop={stop.id}
-            className="flex items-center gap-x-2.5 rounded-2xl bg-raised py-1 pr-1 pl-2.5 shadow-[0_3px_0_#14151a]"
-          >
-            <StopNumber number={i + 1} isPlanned={trip.status === "planned"} />
-            <span className="display wrap-anywhere min-w-0 flex-1 py-1.5 leading-tight">{nameAt(stop)}</span>
+          <li key={stop.id} data-stop={stop.id} className="card flex items-center gap-x-2.5 py-1 pr-1 pl-2.5">
+            <StopNumber number={i + 1} />
+            <span className="wrap-anywhere min-w-0 flex-1 py-1.5 font-medium text-[0.9375rem] leading-tight">
+              {nameAt(stop)}
+            </span>
             <span className="flex">
               <IconButton
                 part="up"
@@ -217,7 +199,7 @@ function IconButton({ part, label, icon, isOff = false, onClick }: IconButtonPro
       aria-label={label}
       aria-disabled={isOff}
       onClick={onClick}
-      className="grid size-11 cursor-pointer place-items-center rounded-xl text-muted transition-colors hover:bg-line hover:text-paper focus-visible:-outline-offset-2 aria-disabled:cursor-default aria-disabled:bg-transparent aria-disabled:text-line lg:size-9"
+      className="grid size-11 cursor-pointer place-items-center rounded-lg text-muted transition-colors hover:bg-raised hover:text-paper focus-visible:-outline-offset-2 aria-disabled:cursor-default aria-disabled:bg-transparent aria-disabled:text-line lg:size-9"
     >
       <Icon name={icon} />
     </button>

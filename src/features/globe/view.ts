@@ -15,8 +15,6 @@ export type Viewpoint = {
   /** Where the camera is on a globe with a radius of one, and how high above it. */
   camera: Vector;
   height: number;
-  /** How high the part of the window is that nothing covers, in pixels. */
-  room: number;
 };
 
 const TILE_SIZE = 512;

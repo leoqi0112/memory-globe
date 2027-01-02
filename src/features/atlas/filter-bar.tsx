@@ -9,19 +9,18 @@ const FILTERS = [
 
 type Props = { filter: Filter | null; onFilter: (filter: Filter | null) => void };
 
-/** Narrows the list and the globe down to one kind of city. The tokens explain those in the list and on the globe. */
+/** Narrows the list and the globe down to one kind of city. The marks explain those in the list and on the globe. */
 export function FilterBar({ filter: chosen, onFilter }: Props) {
   return (
-    <fieldset className="flex min-w-0 shrink-0 flex-wrap gap-2 @max-[22.5rem]:gap-1.5 px-3 pt-3">
+    <fieldset className="flex min-w-0 shrink-0 flex-wrap gap-1.5 @max-[19rem]:px-3 px-4 pt-3">
       <legend className="sr-only">Show only</legend>
       {FILTERS.map(({ filter, mark, label }) => (
         <MarkButton
           key={filter}
           mark={mark}
           isPressed={filter === chosen}
-          size="size-6 @max-[22.5rem]:size-5"
           onClick={() => onFilter(filter === chosen ? null : filter)}
-          className="h-10 gap-1.5 @max-[22.5rem]:gap-1 px-2 @max-[22.5rem]:px-0.5 @max-[22.5rem]:text-[0.8125rem] lg:h-9"
+          className="h-10 justify-center gap-1.5 rounded-full! @max-[19rem]:px-1.5 px-3 @max-[22.5rem]:px-2 text-[0.8125rem] lg:h-8"
         >
           {label}
         </MarkButton>

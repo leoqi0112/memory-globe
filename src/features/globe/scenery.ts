@@ -3,7 +3,6 @@ import { dice } from "./kit";
 import type { Model } from "./nature";
 import { SPACINGS } from "./spacings";
 import { dot, type Vector, vectorOf } from "./sphere";
-import { type Clearing, rise } from "./stands";
 import { closeness, slabOf, treeOf, type Viewpoint } from "./view";
 
 /** What stands together at one spot. */
@@ -142,9 +141,6 @@ const GROUPS = {
   },
   mesas: { first: ["mesa", "buttes"], others: ["redStones", "shrub"], many: 3, apart: 0.7, share: 0.7 },
   dunes: { first: ["dunes", "longDunes"] },
-  boats: { first: ["boat", "blueBoat"] },
-  freighters: { first: ["freighter"] },
-  liners: { first: ["liner"] },
   whales: { first: ["whale"] },
   icebergs: { first: ["iceberg", "brokenIceberg"] },
   waves: {
@@ -158,7 +154,7 @@ const GROUPS = {
 } satisfies Record<string, Group>;
 export type Kind = keyof typeof GROUPS;
 
-const AFLOAT: Kind[] = ["boats", "freighters", "liners", "whales", "icebergs", "waves"];
+const AFLOAT: Kind[] = ["whales", "icebergs", "waves"];
 /** What has a front, and shows it: it is only turned a little. */
 const UPRIGHT: Kind[] = [...AFLOAT, "dunes", "volcanoes", "smokingVolcanoes", "clouds"];
 /** Mountains look best from their long side. */
@@ -292,26 +288,17 @@ const roomOf = (size: number) => 1.4 * Math.max(size / 400, 1) ** 0.36;
  */
 export const PLACED = 8;
 
-/** How much is left of something this large, in radians, at a place where one of these may be: nothing in its middle. */
-function leftBeside(clearings: Clearing[], place: Vector, large: number): number {
-  let left = 1;
-  for (const { at, reach } of clearings) {
-    const far = Math.hypot(place[0] - at[0], place[1] - at[1], place[2] - at[2]);
-    if (far < reach + large) left = Math.min(left, rise(reach, reach + large, far));
-  }
-  return left;
+/** 0 up to the first value, 1 from the second, and softly from one to the other. */
+function rise(from: number, to: number, value: number): number {
+  const share = Math.min(Math.max((value - from) / (to - from), 0), 1);
+  return share * share * (3 - 2 * share);
 }
 
 /**
  * Everything that can be seen from here, sorted by its shape. The smaller the globe, the fewer groups stand on it, so that
- * they are never too close to one another. In the clearings there is nothing.
+ * they are never too close to one another.
  */
-export function placed(
-  view: Viewpoint,
-  window: Window,
-  seconds: number,
-  clearings: Clearing[] = [],
-): Map<Model, number[]> {
+export function placed(view: Viewpoint, window: Window, seconds: number): Map<Model, number[]> {
   const { size, camera } = view;
   const [tree, close] = [treeOf(size), closeness(size)];
   const limit = Math.cos(reachOf(view, window));
@@ -353,12 +340,10 @@ export function placed(
         there *= 1 - rise(0.75 * inland, inland, far * unit * EARTH);
         if (!there) continue;
         const [x, y, z] = [at[0] + unit * away[0], at[1] + unit * away[1], at[2] + unit * away[2]];
-        const left = isCloud ? 1 : leftBeside(clearings, [x, y, z], 0.6 * share * part);
-        if (!left) continue;
         const long = Math.hypot(x, y, z);
         const list = lists.get(model) ?? [];
         if (!list.length) lists.set(model, list);
-        list.push(x / long, y / long, z / long, tint, share * part * there * left, turn, lift, ground);
+        list.push(x / long, y / long, z / long, tint, share * part * there, turn, lift, ground);
       }
     }
   }

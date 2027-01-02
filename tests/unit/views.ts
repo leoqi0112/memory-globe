@@ -8,11 +8,11 @@ export const WINDOW = { width: 1440, height: 900 };
 /** What the camera sees in it from above a place, on a globe with a radius of this many pixels. */
 export const viewOf = (centre: Place, size: number, x = WINDOW.width / 2): Viewpoint => ({
   ...{ x, y: WINDOW.height / 2, size, radius: outlineOf(size, WINDOW.height) },
-  ...{ camera: vectorOf(centre), height: cameraHeight(size, WINDOW.height), room: WINDOW.height },
+  ...{ camera: vectorOf(centre), height: cameraHeight(size, WINDOW.height) },
 });
 
 const css = readFileSync("app/globals.css", "utf8");
-/** The colours of the lines on the globe, for visits and for plans. Nothing else there may look like a piece of a line. */
-export const OF_TRIPS = ["visited", "planned"].map((name) =>
+/** The colours of the cities that someone has visited and of the routes. Nothing that stands on the globe may have them. */
+export const OF_TRAVELS = ["visited", "route"].map((name) =>
   Number.parseInt(new RegExp(`--color-${name}: #([0-9a-f]{6});`).exec(css)?.[1] ?? "", 16),
 );

@@ -1,11 +1,11 @@
 import type { ReactNode } from "react";
 import { useAtlas } from "./atlas-store";
 
-/** A slot in the window, whose edge lights up with the focus. The letters are large enough to keep iPhones from zooming in. */
+/** The line around it lights up with the focus. On a phone the letters are large enough to keep iPhones from zooming in. */
 export const FIELD =
-  "min-w-0 appearance-none rounded-xl border-2 border-line bg-ink px-2.5 text-base text-paper outline-none transition-colors placeholder:text-faint focus:border-paper aria-invalid:border-notice";
+  "min-w-0 appearance-none rounded-xl border border-line bg-ink px-2.5 text-base text-paper outline-none transition-colors placeholder:text-faint focus:border-muted aria-invalid:border-notice lg:text-[0.9375rem]";
 /** The name of a field. */
-export const LABEL = "font-extrabold text-[0.8125rem] text-muted";
+export const LABEL = "font-medium text-[0.8125rem] text-muted";
 
 type NoteFieldProps = {
   label: string;

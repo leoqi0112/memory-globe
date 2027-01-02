@@ -18,6 +18,7 @@ import {
 } from "../kit";
 import { type Model, NATURE } from "../nature";
 import type { Vector } from "../sphere";
+import { BOATS } from "./boats";
 
 // The colours that many of them share
 export const STONE = 0xf0dfbf;
@@ -79,9 +80,14 @@ export function strip(colour: Colour, wide: number, ahead: number, turn = TURN, 
   return put(flat(colour, ...end(1), ...end(-1)), [0, 0, 0], 1, turn);
 }
 
-/** Trees from nature, but small ones. For each: where it stands and how large it is. */
-export const trees = (kinds: Model[], ...places: [x: number, z: number, size: number][]): Mesh =>
-  places.flatMap(([x, z, size], i) => put(NATURE[kinds[i % kinds.length] as Model], [x, 0, z], size, 1.7 * i));
+const SMALL_THINGS = { ...NATURE, ...BOATS };
+
+/** Trees from nature, and boats, but small ones. For each: where it stands and how large it is. */
+export const trees = (kinds: (Model | keyof typeof BOATS)[], ...places: [x: number, z: number, size: number][]): Mesh =>
+  places.flatMap(([x, z, size], i) => {
+    const kind = kinds[i % kinds.length] as keyof typeof SMALL_THINGS;
+    return put(SMALL_THINGS[kind], [x, 0, z], size, 1.7 * i);
+  });
 
 /** A car that drives to the right. */
 export const car = (body: Colour, roof: Colour, high = 0.034): Mesh => [

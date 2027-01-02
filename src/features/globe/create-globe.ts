@@ -5,9 +5,6 @@ import type { CityId, TripId } from "@/domain/ids";
 import type { Trip } from "@/domain/trip";
 import { type EarthLayer, earthLayer } from "./earth-layer";
 import { decode, type EarthFiles, loadTiles } from "./earth-map";
-import { grow, newGrowth, nudge, plant, type Shown } from "./growth";
-import { landmarkLayer } from "./landmark-layer";
-import { modelFor } from "./landmarks";
 import { mapStyle } from "./map-style";
 import { drawPicture, PIXEL_RATIO, type Token, tokenOf } from "./marks";
 import {
@@ -20,6 +17,7 @@ import {
   sidesInSight,
   squaresUnder,
 } from "./names";
+import { planeLayer } from "./plane-layer";
 import { advance, isMoving, land, type Plane, planesFor, sightOf, takeOff, visit } from "./planes";
 import { riverLayer } from "./river-layer";
 import { routeLayer } from "./route-layer";
@@ -27,7 +25,6 @@ import { besidePlane, type Leg, type Route, routesOf } from "./routes";
 import { sceneryLayer } from "./scenery-layer";
 import { flow, INTERVAL, newSea, paceOf } from "./sea";
 import { dot, middleOf, type Place, SIGHT, vectorOf } from "./sphere";
-import { boxesOf, clearingOf, lowered, standAt, standsFor, type Wanted } from "./stands";
 import {
   cameraHeight,
   distanceTo,
@@ -95,7 +92,7 @@ export type GlobeEvents = {
 };
 
 const START = { lng: -20, lat: 18 };
-const NAMES_FONT = `${LETTERS}px ${FONT.map((name) => `"${name}"`).join(", ")}`;
+const NAMES_FONT = `600 ${LETTERS}px ${FONT.map((name) => `"${name}"`).join(", ")}`;
 const DEGREES_PER_SECOND = 2;
 /** How much of the free space the whole globe takes up. */
 const FILL = 0.9;
@@ -109,10 +106,6 @@ const HALF_WAY_ROUND = 20_015_000;
 const REACH = 22;
 /** The same for the line of a trip, which can lie close to others. */
 const LINE_REACH = 12;
-/** As close to a marker as this, it is meant, and not a landmark behind it. */
-const TOUCH = 13;
-/** How large the landmarks of earlier years are, while the timeline shows a later one. */
-const SMALL = 0.62;
 /** How much room there is around the cities of a trip, in pixels. A name needs more beside its token than above it. */
 const MARGIN = { x: 80, y: 44 };
 /** How many times as large as when it is seen whole the globe can be while the years go by. */
@@ -220,11 +213,7 @@ export function createGlobe(
 
   /** Where the camera belongs. The whole globe has no longitude of its own, so it keeps the one it is seen from. */
   function centreFrom(lng: number): Place {
-    if (!middle) return { lng, lat: START.lat };
-    if (!chosen) return middle;
-    // A little further north, if the landmark of the chosen city needs more room above it.
-    const size = radiusThere();
-    return onMap({ lng: middle.lng, lat: middle.lat + ((lowered(size, room()) / size) * 180) / Math.PI });
+    return middle ?? { lng, lat: START.lat };
   }
 
   /** How high the free space is. */
@@ -249,7 +238,6 @@ export function createGlobe(
       radius: outlineOf(size, height),
       camera: vectorOf(centre),
       height: cameraHeight(size, height),
-      room: room(),
     };
   }
 
@@ -309,9 +297,6 @@ export function createGlobe(
     // The view in which the camera stays, or will once it is there. While it turns or goes along with a plane, there is none.
     const goal = () => (turning || followed ? null : viewAt(centreFrom(map.getCenter().lng), radiusThere()));
     const rest = moved ? viewpoint() : goal();
-    const wanted = wantedOf(marked);
-    if (isReady) plant(growth, wanted, performance.now());
-    const landmarks = rest ? standsFor(wanted, rest).flatMap(boxesOf) : [];
     const labels = marked
       .map((mark) => {
         const hasName = named && !mark.isSmall;
@@ -322,7 +307,7 @@ export function createGlobe(
         return { ...mark, name, below, length, isDouble: below !== "", isChosen, rank: isChosen ? 0 : rankOf(mark) };
       })
       .toSorted((a, b) => a.rank - b.rank);
-    const sides = rest && sidesAtRest(labels, squaresUnder(legs, rest, frame), rest, frame, landmarks);
+    const sides = rest && sidesAtRest(labels, squaresUnder(legs, rest, frame), rest, frame);
     /** For a city that comes by. Only the lines that lead to the city itself are sure to be in the same place then. */
     const inPassing = (label: Label) => {
       const view = viewAt(label.city, wholeRadius());
@@ -353,31 +338,6 @@ export function createGlobe(
     if (!source || next === drawn) return;
     drawn = next;
     void source.setData({ type: "FeatureCollection", features });
-  }
-
-  // ---- The landmarks
-
-  const growth = newGrowth();
-  /** Those in the last picture. */
-  let landmarks: Shown[] = [];
-
-  const wantedOf = (marked: Mark[]): Wanted[] =>
-    marked.map((mark) => {
-      const isChosen = mark.city.id === chosen;
-      return {
-        ...{ city: mark.city, share: mark.isSmall && !isChosen ? SMALL : 1 },
-        ...{ chosen: isChosen ? 1 : 0, rank: isChosen ? 0 : rankOf(mark) },
-      };
-    });
-
-  /** Moves the landmarks on for the next picture, and says where nothing else can stand in it. */
-  function raise(view: Viewpoint) {
-    landmarks = grow(growth, view, performance.now(), !calm.matches);
-    if (growth.isMoving) {
-      map.triggerRepaint();
-      stir();
-    }
-    return landmarks.map((landmark) => clearingOf(landmark, view));
   }
 
   // ---- What moves
@@ -429,6 +389,10 @@ export function createGlobe(
   // This happens again when the browser gives the graphics back, and by then it has forgotten the layers.
   map.on("style.load", async () => {
     map.addLayer(routeLayer(viewpoint, movePlanes, colour), "chosen");
+    map.addLayer(
+      planeLayer(viewpoint, () => planes.filter(isShown)),
+      "chosen",
+    );
     drawn = "";
     void draw();
     try {
@@ -438,8 +402,7 @@ export function createGlobe(
       const layer = earthLayer({ coast, ground, viewpoint, seconds: secondsOfSea });
       map.addLayer(layer, "routes");
       map.addLayer(riverLayer(viewpoint), "routes");
-      map.addLayer(sceneryLayer({ viewpoint, seconds: () => sea.age / 1000, clearings: raise }), "routes");
-      map.addLayer(landmarkLayer({ shown: () => landmarks, modelFor, repaint: () => map.triggerRepaint() }), "routes");
+      map.addLayer(sceneryLayer({ viewpoint, seconds: () => sea.age / 1000 }), "routes");
       void isLoaded.then(() => refine(layer));
     } catch (error) {
       console.warn("The Earth could not be loaded:", error);
@@ -448,7 +411,6 @@ export function createGlobe(
     }
     await Promise.all([isLoaded, map.once("render")]);
     isReady = true;
-    plant(growth, wantedOf(marks), performance.now());
     launch();
     events.onReady();
   });
@@ -643,7 +605,6 @@ export function createGlobe(
       radius: outlineOf(size, frame.height),
       camera: vectorOf(map.getCenter()),
       height: cameraHeight(size, frame.height),
-      room: room(),
     };
   }
 
@@ -659,8 +620,8 @@ export function createGlobe(
   // ---- Choosing on it
 
   /**
-   * The city whose name, marker or landmark is here, or the nearest one within reach. MapLibre's own search leaves some
-   * out where it includes space beside the globe.
+   * The city whose name or marker is here, or the nearest one within reach. MapLibre's own search leaves some out where it
+   * includes space beside the globe.
    */
   function cityAt(point: maplibregl.Point): City | null {
     const cityOf = (id: CityId) => marks.find(({ city }) => city.id === id)?.city;
@@ -678,8 +639,7 @@ export function createGlobe(
       const distance = at.dist(point);
       if (distance <= shortest) [nearest, shortest] = [city, distance];
     }
-    const landmark = shortest > TOUCH && standAt(landmarks, point);
-    return (landmark && cityOf(landmark.id)) || nearest;
+    return nearest;
   }
 
   /** The trip whose line is the nearest within reach. */
@@ -703,15 +663,8 @@ export function createGlobe(
     // Pressing the globe stops a flight, so that it can be caught and turned. If it was only a click, carry on.
     else if (!moved) fly();
   });
-  let pointed: CityId | undefined;
   map.on("mousemove", ({ point }) => {
-    const city = cityAt(point);
-    map.getCanvas().style.cursor = city || tripAt(point) ? "pointer" : "";
-    if (city && city.id !== pointed && !isHeld && !calm.matches) {
-      nudge(growth, city.id);
-      map.triggerRepaint();
-    }
-    pointed = city?.id;
+    map.getCanvas().style.cursor = cityAt(point) || tripAt(point) ? "pointer" : "";
   });
 
   return {

@@ -241,11 +241,11 @@ test("says when a note is full, because the browser cuts off the rest", async ({
   await openAtlas(page);
   await choose(page, "Istanbul");
   await button(page, "Edit").click();
-  await note(page).fill("x".repeat(19_990));
+  await note(page).fill("We took the ferry. ".repeat(1100).slice(0, 19_990));
   await expect(card(page).getByText("Saved as you type")).toBeVisible();
   await note(page).pressSequentially("The end is missing.");
   await expect(card(page).getByText("A note can hold 20,000 characters, and this one is full.")).toBeInViewport();
-  await expect.poll(async () => String((await visitTo(page, "Q406"))[0]?.note).slice(-12)).toBe("xxThe end is");
+  await expect.poll(async () => String((await visitTo(page, "Q406"))[0]?.note).slice(-12)).toBe("WeThe end is");
 });
 
 test("deletes a visit, and brings it back", async ({ page }) => {

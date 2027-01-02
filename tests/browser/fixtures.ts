@@ -4,10 +4,22 @@ import { test as base, expect, type Page } from "@playwright/test";
  * Every test fails on any console message it did not expect, on any request outside the app's own address, and when it
  * would make the app ask Claude, because that costs money. Tests that need an answer give one themselves.
  */
-export const test = base.extend<{ expectedConsole: RegExp[]; watch: undefined }>({
+export const test = base.extend<{ expectedConsole: RegExp[]; routeColour: string; watch: undefined }>({
   expectedConsole: [[], { option: true }],
+  /**
+   * Nothing on the Earth has this colour. In their own one, which an empty text leaves them, the tests could not tell the
+   * routes from foam and rivers.
+   */
+  routeColour: ["#ff00ff", { option: true }],
   watch: [
-    async ({ page, baseURL, expectedConsole }, use) => {
+    async ({ page, baseURL, expectedConsole, routeColour }, use) => {
+      // Only on the globe itself. The lists beside it stay as they are.
+      const style = routeColour && `[data-state] { --color-route: ${routeColour} }`;
+      await page.addInitScript((style) => {
+        const sheet = new CSSStyleSheet();
+        sheet.replaceSync(style);
+        document.adoptedStyleSheets = [sheet];
+      }, style);
       const problems: string[] = [];
       const report = (text: string) => {
         if (!expectedConsole.some((expected) => expected.test(text))) problems.push(text);
@@ -148,7 +160,7 @@ export const tooWide = (page: Page) =>
   page.evaluate(() =>
     [...document.querySelectorAll("header, [data-part=list], section[aria-label^='Selected']")].flatMap((part) => {
       const { left, right } = part.getBoundingClientRect();
-      return [...part.querySelectorAll("*:not(svg *, .sr-only, .band > svg)")]
+      return [...part.querySelectorAll("*:not(svg *, .sr-only)")]
         .map((element) => ({ element, box: element.getBoundingClientRect() }))
         .filter(({ box }) => box.width > 0 && (box.left < left - 0.5 || box.right > right + 0.5))
         .map(({ element }) => `${element.tagName} ${element.textContent.slice(0, 40)}`);

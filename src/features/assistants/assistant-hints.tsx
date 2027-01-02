@@ -26,11 +26,11 @@ export function AssistantHints({ trips, entries }: { trips: Trip[]; entries: Cit
   if (hints.length === 0) return null;
 
   return (
-    <section aria-labelledby="hints" className="px-3 pt-3 pb-1">
-      <h2 id="hints" className={`${LABEL} px-1`}>
+    <section aria-labelledby="hints" className="mx-1.5 mt-2 pb-1">
+      <h2 id="hints" className={`${LABEL} mx-2.5 border-line border-t pt-4`}>
         What next?
       </h2>
-      <ul className="mt-2 grid gap-2">
+      <ul className="mt-1 grid gap-0.5">
         {hints.map(({ kind, trip, text }) => (
           <li key={kind}>
             <button
@@ -41,12 +41,8 @@ export function AssistantHints({ trips, entries }: { trips: Trip[]; entries: Cit
               }}
               className={`${ROW} grid-cols-[auto_1fr]`}
             >
-              <span
-                className={`row-span-2 grid size-9 place-items-center rounded-[0.625rem] text-ink ${ASSISTANTS[kind].colour}`}
-              >
-                <Icon name={ASSISTANTS[kind].icon} className="size-5.5" />
-              </span>
-              <span className="wrap-anywhere text-pretty font-extrabold text-[0.9375rem] leading-snug">{text}</span>
+              <Icon name={ASSISTANTS[kind].icon} className="row-span-2 size-5 text-route" />
+              <span className="wrap-anywhere text-pretty font-medium text-[0.9375rem] leading-snug">{text}</span>
               <span className="text-[0.8125rem] text-faint leading-snug">{ASSISTANTS[kind].name}</span>
             </button>
           </li>

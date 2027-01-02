@@ -2,12 +2,11 @@ import { describe, expect, it } from "vitest";
 import { CURATED_CITIES } from "@/data/cities";
 import file from "@/data/places.json";
 import type { CityId } from "@/domain/ids";
+import { DEPTHS, DOWN, HEIGHTS, UP } from "@/features/globe/capsule-shaders";
 import { type Mesh, PARTS } from "@/features/globe/kit";
 import { isAtWater, LANDMARKS, modelFor } from "@/features/globe/landmarks";
 import { isWhole } from "@/features/globe/landmarks/parts";
 import { REGIONS, type Region, regionOf, town, VARIANTS } from "@/features/globe/landmarks/towns";
-import { DEPTHS, DOWN, HEIGHTS, UP } from "@/features/globe/stands";
-import { OF_TRIPS } from "./views";
 
 const PLACES = file.places.map(([number, name, code, lat, lng]) => ({
   ...{ id: `Q${number}` as CityId, name: String(name), countryCode: String(code) || null },
@@ -19,16 +18,15 @@ const placeOf = (name: string) => {
   return place;
 };
 
-/** What nobody would like to see on the globe. Building all shapes takes a while, so each one is only looked at once. */
+/** What nobody would like to see in a capsule. Building all shapes takes a while, so each one is only looked at once. */
 function flawsOf(mesh: Mesh): string[] {
-  let [top, bottom, reach, colours, isLikeALine] = [0, 0, 0, true, false];
+  let [top, bottom, reach, colours] = [0, 0, 0, true];
   for (let i = 0; i < mesh.length; i += PARTS) {
     const [x, y, z, paint] = [mesh[i], mesh[i + 1], mesh[i + 2], mesh[i + 6]] as [number, number, number, number];
     // It is seen a little from above.
     const high = HEIGHTS * y - DEPTHS * z;
     [top, bottom, reach] = [Math.max(top, high), Math.min(bottom, high), Math.max(reach, Math.hypot(x, z))];
     colours &&= Number.isInteger(paint) && Math.abs(paint) <= 0xffffff;
-    isLikeALine ||= OF_TRIPS.includes(Math.abs(paint));
   }
   return [
     ...(isWhole(mesh) ? [] : ["torn"]),
@@ -37,7 +35,6 @@ function flawsOf(mesh: Mesh): string[] {
     ...(bottom < -DOWN ? [`${bottom.toFixed(2)} deep`] : []),
     ...(reach > 0.65 ? [`${reach.toFixed(2)} wide`] : []),
     ...(colours ? [] : ["without a colour"]),
-    ...(isLikeALine ? ["in the colour of a trip"] : []),
     ...(mesh.length / PARTS / 3 > 6000 ? ["too detailed"] : []),
   ];
 }

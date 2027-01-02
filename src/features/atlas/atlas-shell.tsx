@@ -38,7 +38,6 @@ import { Rewards } from "./rewards";
 import { rowId } from "./rows";
 import { SearchField } from "./search-field";
 import { SearchResults } from "./search-results";
-import { TokenPaints } from "./status-mark";
 import { TripIndex } from "./trip-index";
 import { TripPlate } from "./trip-plate";
 import { UnsavedNotice } from "./unsaved-notice";
@@ -197,15 +196,14 @@ export function AtlasShell() {
       // Clipped rather than hidden, so that not even moving the focus can push the page out of place.
       className="atlas-layout relative isolate h-dvh overflow-clip"
     >
-      <TokenPaints />
-      {/* One column on a wide screen. On a phone the score lies above the globe and the list below it. */}
-      <div className="contents lg:flex lg:max-h-full lg:flex-col lg:gap-4 lg:self-start lg:p-4 lg:pb-5 lg:[grid-area:1/1/-1/2]">
-        <header className="window m-2 mb-3 p-3 [grid-area:header] lg:m-0 lg:p-4 sideways:mr-2">
+      {/* One window on a wide screen. On a phone its upper part lies above the globe and the list below it. */}
+      <div className="contents lg:flex lg:max-h-full lg:flex-col lg:self-start lg:p-4 lg:[grid-area:1/1/-1/2]">
+        <header className="window m-2 mb-3 p-3 [grid-area:header] lg:m-0 lg:rounded-b-none! lg:border-b-0! lg:p-4 lg:pb-0 sideways:mr-2">
           <div className="relative">
             <div className={search.isOpen ? "max-lg:invisible" : ""}>
               <Hud progress={isOpen ? progress : null} />
               {/* In a window that is hardly taller than a few rows, the list needs the room more. */}
-              <p className="mt-2 min-h-4 text-[0.8125rem] text-muted leading-tight squat:sr-only" role="status">
+              <p className="mt-2.5 min-h-4 text-[0.8125rem] text-faint leading-tight squat:sr-only" role="status">
                 {storage === "opening" && "Opening your atlas"}
                 {isOpen && summarise(entries, atlas)}
               </p>
@@ -252,7 +250,7 @@ export function AtlasShell() {
             data-part="list"
             // It is held back because cities that someone has added would push their way in among those already there.
             // On a phone it keeps its height, or a filter would move its own button from under the finger, and the globe.
-            className={`sheet @container flex max-h-full min-h-[48dvh] flex-col self-start overflow-clip [grid-area:sheet] lg:min-h-0 lg:self-stretch lg:[grid-area:1/1] sideways:mx-2 sideways:mb-3 sideways:max-h-[calc(100%-0.75rem)] sideways:min-h-0 squat:overflow-y-auto ${selection ? "max-lg:hidden" : ""} ${storage === "opening" ? "hold-back" : covered}`}
+            className={`sheet lg:rounded-t-none! lg:border-t-0! @container flex max-h-full min-h-[48dvh] flex-col self-start overflow-clip [grid-area:sheet] lg:min-h-0 lg:self-stretch lg:[grid-area:1/1] sideways:mx-2 sideways:mb-3 sideways:max-h-[calc(100%-0.75rem)] sideways:min-h-0 squat:overflow-y-auto ${selection ? "max-lg:hidden" : ""} ${storage === "opening" ? "hold-back" : covered}`}
           >
             {storage !== "newer" && <ViewBar view={view} onView={show} />}
             {storage !== "newer" && view === "cities" && <FilterBar filter={filter} onFilter={setFilter} />}
@@ -296,7 +294,7 @@ export function AtlasShell() {
           {search.isOpen && (
             <div
               data-part="results"
-              className={`sheet z-10 flex min-h-0 flex-col overflow-clip [grid-column:1/-1] [grid-row:2/-1] lg:self-start lg:[grid-area:1/1] lg:max-h-full sideways:mx-2 sideways:mb-3 sideways:[grid-area:sheet] ${search.typed === "" ? "lg:hidden" : ""}`}
+              className={`sheet lg:rounded-t-none! lg:border-t-0! z-10 flex min-h-0 flex-col overflow-clip [grid-column:1/-1] [grid-row:2/-1] lg:self-start lg:[grid-area:1/1] lg:max-h-full sideways:mx-2 sideways:mb-3 sideways:[grid-area:sheet] ${search.typed === "" ? "lg:hidden" : ""}`}
             >
               {/* The padding lets the last row be moved above the keyboard of a phone. */}
               <div className="fade-ends overflow-y-auto overscroll-contain max-lg:pb-[50dvh]">
@@ -362,12 +360,11 @@ export function AtlasShell() {
         <JobNews trips={atlas.trips} openId={selection?.trip?.id} onOpen={actions.selectTrip} />
       </Rewards>
       {scene && !selection && (
-        // The years of the timeline, as large as the number of a level. For screen readers they are above.
+        // For screen readers the years of the timeline are above.
         <p
           key={scene.year}
           aria-hidden="true"
-          style={{ textShadow: OUTLINE }}
-          className="display drop-in pointer-events-none self-end px-5 pb-3 text-[clamp(3rem,min(8vw,16dvh),7rem)] tabular-nums leading-none [grid-area:space] lg:px-8 lg:pb-6"
+          className="display above-globe settle pointer-events-none self-end px-5 pb-3 text-[clamp(3rem,min(7vw,15dvh),6rem)] tabular-nums leading-none tracking-[-0.045em] [grid-area:space] lg:px-8 lg:pb-7"
         >
           {scene.year}
         </p>
@@ -375,12 +372,6 @@ export function AtlasShell() {
     </main>
   );
 }
-
-/** Black shadows all around large letters, because the edge that a browser can draw has spikes at their corners. */
-const OUTLINE = Array.from({ length: 24 }, (_, i) => {
-  const [x, y] = [Math.cos, Math.sin].map((part) => (0.07 * part((i * Math.PI) / 12)).toFixed(3));
-  return `${x}em ${y}em var(--color-ink)`;
-}).join();
 
 /** Whether list, globe and panel stand side by side. The same limit as in the stylesheet. */
 const isWide = () => matchMedia("(width >= 64rem)").matches;
@@ -414,7 +405,7 @@ function Notice({ storage, missing }: { storage: AtlasState["storage"]; missing:
   ].filter((message) => message !== false);
 
   return messages.map((message) => (
-    <p key={message} role="alert" className="mt-3 border-notice border-l-4 pl-3 text-[0.8125rem] leading-snug">
+    <p key={message} role="alert" className="mt-3 border-notice border-l-2 pl-3 text-[0.8125rem] leading-snug">
       {message}
     </p>
   ));

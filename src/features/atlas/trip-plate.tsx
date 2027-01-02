@@ -11,8 +11,8 @@ import { type Job, useJobs } from "../assistants/jobs";
 import { PlanCard } from "../assistants/plan-card";
 import { StoryCard } from "../assistants/story-card";
 import { chosenTrip, useAtlas } from "./atlas-store";
-import { Band } from "./band";
 import { Button } from "./button";
+import { RouteMark } from "./route-mark";
 import { useStay } from "./stay-fields";
 import { TripFields } from "./trip-fields";
 import { TripRoute } from "./trip-route";
@@ -51,14 +51,15 @@ export function TripPlate({ trip, job, isEditing, entries, nameOf, onFind, onDel
 
   return (
     <article ref={root} onKeyDown={onKeyDown} className="@container">
-      <Band colour={isPlanned ? "planned" : "visited"} icon="plane">
-        <h2 className="display wrap-anywhere pr-14 text-balance text-[clamp(1.375rem,min(8.5cqi,11dvh),2.5rem)] leading-[1.1]">
+      <header className="px-4 pt-7 lg:px-5 lg:pt-5">
+        <h2 className="display wrap-anywhere pr-14 text-balance text-[clamp(1.25rem,min(7cqi,11dvh),1.875rem)] leading-[1.15]">
           {trip.name}
         </h2>
-        <p className="mt-1.5 font-bold text-sm">
+        <p className="mt-2 flex items-center gap-2.5 text-muted text-sm">
+          <RouteMark isPlanned={isPlanned} />
           {isPlanned ? `Planned${dates ? ` for ${dates}` : ""}` : `Completed${dates ? `, ${dates}` : ""}`}
         </p>
-      </Band>
+      </header>
       <div className="grid gap-4 p-4 lg:p-5">
         {canChange && !job && (
           <div className="flex flex-wrap gap-2">
@@ -84,7 +85,7 @@ export function TripPlate({ trip, job, isEditing, entries, nameOf, onFind, onDel
             )}
             <TripRoute trip={trip} entries={entries} onRead={onRead} />
             {trip.notes.trim() && (
-              <p className="wrap-anywhere whitespace-pre-line text-pretty rounded-2xl bg-raised p-3.5 leading-relaxed shadow-[0_3px_0_#14151a]">
+              <p className="wrap-anywhere card whitespace-pre-line text-pretty p-3.5 text-[0.9375rem] leading-relaxed">
                 {trip.notes}
               </p>
             )}

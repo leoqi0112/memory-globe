@@ -248,7 +248,7 @@ const stones = (colour: Colour, second: Colour): Mesh => [
 // ---- On the water
 
 /** A line that is thick in its middle and lies flat on the water. */
-function stroke(colour: Colour, from: number, to: number, thick: number, shape: (x: number) => number): Mesh {
+export function stroke(colour: Colour, from: number, to: number, thick: number, shape: (x: number) => number): Mesh {
   const steps = Math.max(Math.round((to - from) * 9), 4);
   const at = (i: number, side: number): Vector => {
     const share = i / steps;
@@ -258,79 +258,9 @@ function stroke(colour: Colour, from: number, to: number, thick: number, shape: 
   return each(steps, (i) => flat(colour, at(i, 1), at(i + 1, 1), at(i + 1, -1), at(i, -1)));
 }
 
-const FOAM = 0xffffff;
+export const FOAM = 0xffffff;
 const RIPPLE = 0xa8def9;
 const bows = (often: number, high: number) => (x: number) => high * Math.abs(Math.sin(x * often * Math.PI));
-
-const sail = (colour: Colour, stripe: Colour): Mesh => [
-  ...sheet(colour, [0.05, 0.3, 0], [0.54, 0.36, 0], [0.05, 1.18, 0]),
-  ...sheet(stripe, [0.05, 0.3, 0.01], [0.54, 0.36, 0.01], [0.42, 0.56, 0.01], [0.05, 0.52, 0.01]),
-  ...sheet(colour, [-0.04, 1.02, 0], [-0.42, 0.32, 0], [-0.04, 0.32, 0]),
-];
-
-/** A hull that is pointed at both ends, or square behind. */
-const hull = (colour: Colour, edge: Colour, long: number, wide: number, high: number, isSquare: boolean): Mesh => {
-  const outline: [number, number][] = [
-    [-long, isSquare ? 0.8 * wide : 0],
-    [-0.7 * long, wide],
-    [0.45 * long, wide],
-    [long, 0],
-    [0.45 * long, -wide],
-    [-0.7 * long, -wide],
-    ...(isSquare ? ([[-long, -0.8 * wide]] as [number, number][]) : []),
-  ];
-  const at = ([x, z]: [number, number], size: number, y: number): Vector => [x * size, y, z * size];
-  return [
-    ...outline.flatMap((point, i) => {
-      const next = outline[(i + 1) % outline.length] as [number, number];
-      return [
-        ...flat(colour, at(point, 0.8, 0), at(next, 0.8, 0), at(next, 0.95, 0.72 * high), at(point, 0.95, 0.72 * high)),
-        ...flat(edge, at(point, 0.95, 0.72 * high), at(next, 0.95, 0.72 * high), at(next, 1, high), at(point, 1, high)),
-      ];
-    }),
-    ...flat(0xd9b98a, ...outline.map((point) => at(point, 1, high))),
-  ];
-};
-
-const wake: Mesh = [
-  ...stroke(FOAM, -0.75, 0.55, 0.035, (x) => 0.22 + 0.05 * x),
-  ...stroke(FOAM, -1.05, -0.5, 0.03, (x) => 0.02 + 0.1 * x),
-];
-
-const sailingBoat = (body: Colour, stripe: Colour): Mesh => [
-  ...hull(body, 0xffffff, 0.48, 0.17, 0.2, false),
-  ...turned(0x9b6b43, 4, [0.02, 0.18], [0.015, 1.24]),
-  ...sail(0xffffff, stripe),
-  ...wake,
-];
-
-const freighter: Mesh = [
-  ...hull(0x2f4f86, 0xd9463d, 0.78, 0.19, 0.22, true),
-  ...each(8, (i) => {
-    const colours = [0xfb8c4a, 0xffc53d, 0x2f7fe0, 0x63d154, 0xf2f4fa] as const;
-    const [x, z] = [-0.24 + 0.2 * Math.floor(i / 2), i % 2 ? 0.075 : -0.085];
-    const colour = colours[(i * 3) % 5] as Colour;
-    return [
-      ...put(block(colour, [0.18, 0.13, 0.14]), [x, 0.22, z]),
-      ...(i % 3 ? put(block(colours[(i + 1) % 5] as Colour, [0.18, 0.13, 0.14]), [x, 0.35, z]) : []),
-    ];
-  }),
-  ...put(block(0xffffff, [0.16, 0.34, 0.3], { top: 0xe3e8f3 }), [-0.55, 0.2, 0]),
-  ...put(block(0x33415f, [0.165, 0.05, 0.31]), [-0.55, 0.42, 0]),
-  ...put(wake, [-0.2, 0, 0.04], [1.5, 1, 1.1]),
-];
-
-const liner: Mesh = [
-  ...hull(0x24406f, 0xffffff, 0.86, 0.18, 0.22, true),
-  ...put(block(0xffffff, [1.02, 0.12, 0.27], { top: 0xe9eef7 }), [-0.12, 0.22, 0]),
-  ...put(block(0x3a6fb5, [1.03, 0.035, 0.275]), [-0.12, 0.26, 0]),
-  ...put(block(0xffffff, [0.8, 0.12, 0.22], { top: 0xe9eef7 }), [-0.14, 0.34, 0]),
-  ...put(block(0x3a6fb5, [0.81, 0.035, 0.225]), [-0.14, 0.38, 0]),
-  ...each(2, (i) =>
-    put(turned(0xe5533f, 8, [0.055, 0], [0.05, 0.2, 0x2c2f3c], [0.05, 0.25], [0, 0.251]), [-0.3 + 0.3 * i, 0.46, 0]),
-  ),
-  ...put(wake, [-0.2, 0, 0.04], [1.6, 1, 1.1]),
-];
 
 const whale: Mesh = [
   ...put(ball(0x5b80c8, 12, true), [0.1, 0, 0], [0.62, 0.4, 0.34]),
@@ -409,10 +339,6 @@ export const NATURE = {
   redStones: stones(0xd08a55, 0xb97344),
   ...MOUNTAINS,
   // The sea
-  boat: sailingBoat(0xef5b48, 0xffc53d),
-  blueBoat: sailingBoat(0x3677d8, 0xfb8c4a),
-  freighter,
-  liner,
   whale,
   iceberg: iceberg(3),
   brokenIceberg: iceberg(12),

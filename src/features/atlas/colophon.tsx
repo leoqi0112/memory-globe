@@ -55,7 +55,7 @@ export function Colophon() {
   }
 
   return (
-    <footer className="px-4 pt-5 pb-3 text-[0.8125rem] text-faint leading-snug">
+    <footer className="mx-4 mt-3 border-line border-t pt-4 pb-2 text-[0.8125rem] text-faint leading-relaxed">
       {storage === "saved" && (
         <p className="text-pretty">
           Saved only in this browser, for {location.host}. Browsers can clear what they save, so export a copy now and

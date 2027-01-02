@@ -26,7 +26,7 @@ export function VisitFields({ visit, stay, onChange, onDelete }: Props) {
             {RATINGS.map((rating) => (
               <label
                 key={rating}
-                className={`relative grid h-11 min-w-0 flex-auto cursor-pointer place-items-center rounded-lg px-0.5 transition-[color,scale] hover:scale-110 has-focus-visible:outline-3 has-focus-visible:outline-paper motion-reduce:transition-none lg:h-10 ${rating !== null && rating <= (visit.rating ?? 0) ? "text-wished" : "text-line hover:text-faint"}`}
+                className={`relative grid h-11 min-w-0 flex-auto cursor-pointer place-items-center rounded-lg px-0.5 transition-colors has-focus-visible:outline-2 has-focus-visible:outline-paper lg:h-10 ${rating !== null && rating <= (visit.rating ?? 0) ? "text-paper" : "text-line hover:text-faint"}`}
               >
                 <input
                   type="radio"
@@ -37,13 +37,13 @@ export function VisitFields({ visit, stay, onChange, onDelete }: Props) {
                 />
                 {rating === null ? (
                   <span
-                    className={`text-[0.8125rem] ${visit.rating === null ? "font-extrabold text-paper" : "text-muted"}`}
+                    className={`text-[0.8125rem] ${visit.rating === null ? "font-medium text-paper" : "text-faint"}`}
                   >
                     None
                   </span>
                 ) : (
                   <>
-                    <Icon name="star" className="size-7" />
+                    <Icon name="star" className="size-6" />
                     <span className="sr-only">{rating}</span>
                   </>
                 )}
@@ -61,7 +61,7 @@ export function VisitFields({ visit, stay, onChange, onDelete }: Props) {
       />
       <FieldsEnd note={visit.note} longest={LONGEST_NOTE}>
         {onDelete && (
-          <Button icon="bin" onClick={onDelete} className="[--depth:2px] [--face:var(--color-line)]">
+          <Button icon="bin" onClick={onDelete}>
             Delete visit
           </Button>
         )}

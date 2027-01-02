@@ -1,14 +1,14 @@
 # Memory Globe
 
-An atlas of where you have been and where you want to go, which plays like a game. It keeps everything in your own browser.
-What you record only leaves it when you ask Claude to plan a trip or to write about one, or export it yourself.
+An atlas of where you have been and where you want to go. It keeps everything in your own browser. What you record only
+leaves it when you ask Claude to plan a trip or to write about one, or export it yourself.
 
-It begins with twelve cities and some sample travels on a cartoon Earth, and flies to the city you choose. Each city stands
-there as a small 3D model: the Eiffel Tower for Paris, the Blue Mosque for Istanbul. A little plane draws the route of each
-trip: a whole line for one you have made, a dashed one for one you are planning. Each of the twelve cities comes with a few
-places to see, stay and eat, and with books, films and series that belong to it. The search finds more than 9,000 other
-places to add. About sixty more of them have a landmark of their own, and all others look like towns in their part of the
-world.
+It begins with twelve cities and some sample travels on a cartoon Earth, and flies to the city you choose. A plane draws the
+route of each trip as a streak of light: a whole one for a trip you have made, a dashed one for a trip you are planning.
+Beside the globe, each city has a small 3D model: the Eiffel Tower for Paris, the Blue Mosque for Istanbul. Each of the
+twelve cities comes with a few places to see, stay and eat, and with books, films and series that belong to it. The search
+finds more than 9,000 other places to add. About sixty more of them have a landmark of their own, and all others look like
+towns in their part of the world.
 
 ## Run it
 
@@ -44,7 +44,7 @@ stop, and you can move the stops up and down or take them out. A trip is called 
 give it a name. It can have dates and notes, and it is either planned or completed. Whoever has completed a trip was in
 all of its cities, so they count as visited. A planned one has a link to the directions in Google Maps for each leg.
 
-Click the line of a trip on the globe to open it. Where a trip leads so far around the Earth that no side of the globe
+Click the route of a trip on the globe to open it. Where a trip leads so far around the Earth that no side of the globe
 shows all of it, the camera goes along with the plane.
 
 ## Have the days planned
@@ -128,7 +128,7 @@ No test ever asks Claude. They answer in its place, so they cost nothing.
 | `src/ai`                  | What both assistants are asked, how their answers are checked, and the samples.           |
 | `src/features/atlas`      | The screens and the state behind them.                                                    |
 | `src/features/assistants` | The screens of the Trip Architect and the Trip Historian, and the work they are doing.    |
-| `src/features/globe`      | The Earth, all landmarks, the routes, and where the camera and the planes go.             |
+| `src/features/globe`      | The Earth, the models of the cities, the routes, and where the camera and the planes go.  |
 | `app`                     | The page, its fonts, its colours and its layout.                                          |
 | `app/api`                 | The small server that asks Claude. It only answers to the app on the same computer.       |
 | `scripts`                 | Make the maps of the Earth and the list of places. Only needed to change these.           |
@@ -141,9 +141,9 @@ Observatory shows them. `scripts/pack-earth.mjs` has turned all of that into the
 together with the rivers and a list of everything that stands on the land. [MapLibre](https://maplibre.org) moves the camera
 and draws the names. All of this is part of the app, so it needs neither a map service nor a key.
 
-Mountains, trees, ships and landmarks have no files of their own. They are put together from boxes, domes and cones in
-`src/features/globe/mountains.ts`, `nature.ts` and `landmarks`. To give a city a landmark, write a function there that
-returns one, and name it under the city's id in `landmarks/index.ts`.
+Mountains, trees, planes and landmarks have no files of their own. They are put together from simple shapes in
+`src/features/globe/mountains.ts`, `nature.ts`, `plane-model.ts` and `landmarks`. To give a city a landmark, write a function
+there that returns one, and name it under the city's id in `landmarks/index.ts`.
 
 The list of places is part of it too. It comes from Natural Earth and [Wikidata](https://www.wikidata.org), whose data
 anyone may use freely. The search puts those places first that the most languages of Wikipedia and Wikivoyage have a page

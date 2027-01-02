@@ -1,16 +1,15 @@
-/** A piece of a trip's line as the globe draws it: whole for a trip that was made, dashed for one to come. */
-export function RouteMark({ isPlanned, className = "w-7" }: { isPlanned: boolean; className?: string }) {
-  const colour = isPlanned ? "stroke-planned" : "stroke-visited";
+/** A piece of a trip's route as the globe shows it: whole for a trip that was made, in dashes for one to come. */
+export function RouteMark({ isPlanned, className = "w-6" }: { isPlanned: boolean; className?: string }) {
   return (
-    <svg viewBox="0 0 28 18" className={`shrink-0 fill-none ${className}`} strokeLinecap="round" aria-hidden="true">
+    <svg viewBox="0 0 24 12" className={`shrink-0 ${className}`} strokeLinecap="round" aria-hidden="true">
       <path
-        d="M4 13Q14-1 24 13"
-        strokeWidth="3.25"
-        strokeDasharray={isPlanned ? "3.6 5.6" : undefined}
-        className={colour}
+        d="M4.5 8.5Q12 0 19.5 8.5"
+        strokeWidth="1.5"
+        strokeDasharray={isPlanned ? "2 3.1" : undefined}
+        className="fill-none stroke-route"
       />
-      <circle cx="4" cy="13.5" r="2.75" strokeWidth="2.5" className={`fill-paper ${colour}`} />
-      <circle cx="24" cy="13.5" r="2.75" strokeWidth="2.5" className={`fill-paper ${colour}`} />
+      <circle cx="3" cy="9.75" r="1.75" className="fill-route" />
+      <circle cx="21" cy="9.75" r="1.75" className="fill-route" />
     </svg>
   );
 }

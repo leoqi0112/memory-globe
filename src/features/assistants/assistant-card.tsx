@@ -7,14 +7,14 @@ import { Icon, type IconName } from "../atlas/icon";
 import { ArchitectFields } from "./architect-fields";
 import { type Job, type Step, useJobs } from "./jobs";
 
-/** The two assistants. Each has the colour of the trips that it works on. */
-export const ASSISTANTS: Record<Job["kind"], { name: string; icon: IconName; colour: string; about: string }> = {
+/** The two assistants: one for the trips to come, and one for those that were made. */
+export const ASSISTANTS: Record<Job["kind"], { name: string; icon: IconName; about: string }> = {
   plan: {
-    ...{ name: "Trip Architect", icon: "signpost", colour: "bg-planned" },
+    ...{ name: "Trip Architect", icon: "route" },
     about: "Shares out the days between your stops, and fills them with things to do.",
   },
   story: {
-    ...{ name: "Trip Historian", icon: "story", colour: "bg-visited" },
+    ...{ name: "Trip Historian", icon: "story" },
     about: "Turns your dates, stars and notes into a story that you can read, copy and save.",
   },
 };
@@ -38,7 +38,7 @@ export function AssistantCard({ trip, job, canBegin, nameOf }: Props) {
   if (step.at === "failed")
     return (
       <Card kind={kind} title={name} by={author}>
-        <div role="alert" className="border-notice border-l-4 pl-3 leading-relaxed">
+        <div role="alert" className="border-notice border-l-2 pl-3 text-[0.9375rem] leading-relaxed">
           <p>{PROBLEMS[step.problem]}</p>
           {step.explanation && <p className="wrap-anywhere mt-2 text-muted text-sm">“{step.explanation}”</p>}
         </div>
@@ -47,7 +47,7 @@ export function AssistantCard({ trip, job, canBegin, nameOf }: Props) {
 
   return (
     <Card kind={kind} title={name} by={author}>
-      <p className="text-pretty text-muted leading-relaxed">{canBegin ? about : NOTHING_TO_TELL}</p>
+      <p className="text-pretty text-[0.9375rem] text-muted leading-relaxed">{canBegin ? about : NOTHING_TO_TELL}</p>
       {kind === "plan" && (
         <ArchitectFields
           trip={trip}
@@ -74,20 +74,19 @@ type CardProps = {
 };
 
 export function Card({ kind, title, by = null, isBusy = false, children }: CardProps) {
-  const { icon, colour } = ASSISTANTS[kind];
   return (
     <section
       aria-label={ASSISTANTS[kind].name}
       data-part="assistant"
       // So that it can take over the focus from a button that has gone with the step before.
       tabIndex={-1}
-      // The keys on it are lighter than the card itself.
-      className="grid gap-4 rounded-2xl bg-raised p-3.5 shadow-[0_3px_0_#14151a] outline-none [--face:var(--color-line)]"
+      className="card grid gap-4 p-4 outline-none"
     >
-      <h3 className="display flex items-center gap-2.5 text-lg leading-tight">
-        <span className={`grid size-9 shrink-0 place-items-center rounded-[0.625rem] text-ink ${colour}`}>
-          <Icon name={icon} className={isBusy ? "size-5.5 motion-safe:animate-bounce" : "size-5.5"} />
-        </span>
+      <h3 className="display flex items-start gap-2.5 text-[1.0625rem] leading-snug">
+        <Icon
+          name={ASSISTANTS[kind].icon}
+          className={`mt-0.5 size-5 text-route ${isBusy ? "motion-safe:animate-pulse" : ""}`}
+        />
         <span className="wrap-anywhere flex-1 text-balance">{title}</span>
         {by && <AuthorTag by={by} />}
       </h3>
@@ -99,20 +98,19 @@ export function Card({ kind, title, by = null, isBusy = false, children }: CardP
 /** Nobody should take a sample for the work of an AI, or the other way round. */
 export const AuthorTag = ({ by }: { by: Author }) => (
   <span
-    className={`shrink-0 rounded-full px-2 py-0.5 font-extrabold font-sans text-[0.8125rem] leading-normal ${by === "claude" ? "bg-line text-paper" : "bg-notice text-ink"}`}
+    className={`shrink-0 rounded-full border px-2 font-medium text-xs leading-5 tracking-normal ${by === "claude" ? "border-line text-muted" : "border-notice/50 text-notice"}`}
   >
     {by === "claude" ? "Claude" : "Sample"}
   </span>
 );
 
 function Progress({ step: { done, of }, kind }: { step: Extract<Step, { at: "working" }>; kind: Job["kind"] }) {
-  const [part, colour] = kind === "plan" ? ["Day", "bg-planned"] : ["Chapter", "bg-visited"];
   // At first it reads and thinks, and nobody can say for how long.
-  const text = done === 0 ? "Claude is thinking it through" : `${part} ${done} of ${of}`;
+  const text = done === 0 ? "Claude is thinking it through" : `${kind === "plan" ? "Day" : "Chapter"} ${done} of ${of}`;
   return (
-    <div className="grid gap-2">
-      <p className="tabular-nums">{text}</p>
-      <Gauge value={done} most={Math.max(of, 1)} label="Progress" text={text} className={`h-2.5 ${colour}`} />
+    <div className="grid gap-2.5">
+      <p className="text-[0.9375rem] tabular-nums">{text}</p>
+      <Gauge value={done} most={Math.max(of, 1)} label="Progress" text={text} />
       <p className="mt-1 text-pretty text-[0.8125rem] text-muted leading-relaxed">
         This can take a few minutes. You can look around meanwhile.
       </p>
@@ -124,9 +122,11 @@ function Progress({ step: { done, of }, kind }: { step: Extract<Step, { at: "wor
 function Terms({ author, kind }: { author: Author | null; kind: Job["kind"] }) {
   const text = author && (author === "claude" ? `${SENT[kind]} ${PAID}` : `${SAMPLE[kind]} ${HOW_TO_ASK}`);
   return (
-    <p className="min-h-10 text-pretty rounded-xl bg-ink px-3 py-2.5 text-[0.8125rem] text-muted leading-relaxed">
+    <p className="min-h-10 text-pretty border-line border-t pt-3.5 text-[0.8125rem] text-faint leading-relaxed">
       {author && (
-        <strong className="text-paper">{author === "claude" ? "Claude does this. " : "You get a sample. "}</strong>
+        <strong className="font-medium text-muted">
+          {author === "claude" ? "Claude does this. " : "You get a sample. "}
+        </strong>
       )}
       {text}
     </p>

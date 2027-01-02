@@ -29,12 +29,13 @@ test("lists all badges, and says what is missing for the next star", async ({ pa
   await openAtlas(page);
   await openView(page, "Badges");
   await expect(page.getByRole("listitem")).toHaveCount(12);
-  await expect(badge(page, "City Hopper")).toHaveText(/1 of 3 stars\s*7 of 10 cities visited/);
-  await expect(badge(page, "Time Traveller")).toHaveText(/1 of 3 stars\s*4 of 5 years of travel/);
+  await expect(badge(page, "City Hopper")).toHaveText(/7 of 10 cities visited\s*1 of 3 stars/);
+  await expect(badge(page, "Time Traveller")).toHaveText(/4 of 5 years of travel\s*1 of 3 stars/);
   // All cities stay on the globe, and lead from there to what is recorded about them.
   await expect.poll(async () => (await dots(page)).length).toBe(6);
 
-  // Nothing on this page can be pressed, but the keyboard has to be able to scroll it.
+  // None of them can be pressed, but in a low window the keyboard has to be able to scroll them.
+  await page.setViewportSize({ width: page.viewportSize()?.width ?? 0, height: 620 });
   const last = badge(page, "Trip Planner");
   await expect(last).not.toBeInViewport({ ratio: 1 });
   await page.getByRole("button", { name: "Badges" }).focus();
@@ -84,14 +85,12 @@ test("celebrates a new level, and everything that has led to it", async ({ page 
   await expect(news(page)).toBeEmpty();
   await choose(page, "Buenos Aires");
   await visited(page).click();
-  await expect(news(page)).toContainText(/Level 7!\s*Adventurer\s*\+450 XP/);
+  await expect(news(page)).toContainText(/Level 7\s*Adventurer\s*\+450 XP/);
   await expect(news(page).getByRole("listitem")).toHaveText([
     ...[/^Buenos Aires/, /^New country: Argentina/, /^New continent: South America/],
     ...[/^Badge: City Hopper/, /^Badge: Border Crosser/, /^and 2 more$/],
   ]);
   await expect(score(page)).toContainText("Level 7, Adventurer");
-  // Not for whoever prefers less movement.
-  await expect(page.locator(".confetti").first()).toBeHidden();
 });
 
 test("begins at the first level, without points", async ({ page }) => {
@@ -100,7 +99,7 @@ test("begins at the first level, without points", async ({ page }) => {
   await expect(score(page)).toContainText("Level 1, Newcomer");
   await expect(points(page)).toHaveText("0 XP");
   await openView(page, "Badges");
-  await expect(badge(page, "City Hopper")).toHaveText(/0 of 3 stars\s*0 of 3 cities visited/);
+  await expect(badge(page, "City Hopper")).toHaveText(/0 of 3 cities visited\s*0 of 3 stars/);
 });
 
 test("has no accessibility violations", async ({ page }) => {
@@ -114,21 +113,4 @@ test("has no accessibility violations", async ({ page }) => {
   await visited(page).click();
   await expect(news(page)).toContainText("+150 XP");
   expect(await violations()).toEqual([]);
-});
-
-test.describe("with movement", () => {
-  test.use({ reducedMotion: "no-preference" });
-
-  test("throws confetti between the globe and the windows", async ({ page }) => {
-    await openAtlas(page);
-    await choose(page, "Mumbai");
-    await visited(page).click();
-    const pieces = page.locator(".confetti");
-    await expect(pieces).toHaveCount(30);
-    await expect(pieces.first()).toBeVisible();
-    // It never covers a text, and it is gone together with the message.
-    const depth = await pieces.first().evaluate((piece) => getComputedStyle(piece.parentElement as Element).zIndex);
-    expect(Number(depth)).toBeLessThan(0);
-    await expect(pieces).toHaveCount(0, { timeout: 10_000 });
-  });
 });

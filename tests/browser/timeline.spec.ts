@@ -2,7 +2,7 @@ import { AxeBuilder } from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
 import { card, expect, openByName, openView, plate, rowOf, stopClock, test } from "./fixtures";
 import { look } from "./look";
-import { dots, expectRest, LINE, openAtlas, skipWithoutGraphics } from "./on-globe";
+import { distance, dots, expectRest, LINE, openAtlas, skipWithoutGraphics } from "./on-globe";
 
 const rows = (page: Page) => page.locator("[data-part=list]").getByRole("listitem").getByRole("button");
 /** The large number beside the globe. For screen readers it is a message of its own. */
@@ -32,7 +32,7 @@ test("lists the years in which someone travelled, and says which cities have no 
       return { wishes, dashes, dots: found.length };
     })
     .toEqual({ wishes: [], dashes: [], dots: 6 });
-  expect((await look(page)).line).toBeGreaterThan(LINE);
+  expect((await look(page)).lines.length).toBeGreaterThan(LINE);
 });
 
 test("shows a single year on the globe, and everything again afterwards", async ({ page }) => {
@@ -43,12 +43,12 @@ test("shows a single year on the globe, and everything again afterwards", async 
   await expect(page.getByRole("status").filter({ hasText: /^2018$/ })).toHaveCount(1);
   // Only New York, and no trip.
   await expect.poll(async () => (await dots(page)).length).toBe(1);
-  expect((await look(page)).line).toBe(0);
+  expect((await look(page)).lines.length).toBe(0);
 
   await rowOf(page, "2024").click();
   await expect(numeral(page)).toHaveText("2024");
   // The dot of Cape Town, two years earlier, is a small one.
-  await expect.poll(async () => (await look(page)).line).toBeGreaterThan(LINE);
+  await expect.poll(async () => (await look(page)).lines.length).toBeGreaterThan(LINE);
   await expect.poll(async () => (await dots(page)).length).toBeGreaterThanOrEqual(5);
 
   await rowOf(page, "2024").click();
@@ -206,15 +206,22 @@ test.describe("with movement", () => {
     await openTimeline(page);
     await rowOf(page, "2018").click();
     await expectRest(page);
-    expect((await look(page)).line).toBe(0);
+    expect((await look(page)).lines.length).toBe(0);
     await rowOf(page, "2024").click();
-    let start = 0;
-    const line = async () => {
-      start = (await look(page)).line;
-      return start;
+    /** How much there is of the line, and how much of that is close to Cairo, where it ends. */
+    const drawn = async () => {
+      const { dots: found, lines } = await look(page);
+      const [cairo = { x: 0, y: 0 }] = found.toSorted((a, b) => b.y - a.y);
+      return { line: lines.length, end: lines.filter((point) => distance(point, cairo) < 25).length };
     };
-    await expect.poll(line, { intervals: [10] }).toBeGreaterThan(0);
+    let first = await drawn();
+    const begins = async () => {
+      first = await drawn();
+      return first.line;
+    };
+    await expect.poll(begins, { intervals: [10] }).toBeGreaterThan(0);
     await expectRest(page);
-    expect((await look(page)).line).toBeGreaterThan(1.5 * start);
+    expect(first.end).toBe(0);
+    expect((await drawn()).end).toBeGreaterThan(5);
   });
 });

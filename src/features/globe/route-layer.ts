@@ -1,5 +1,4 @@
 import type { CustomLayerInterface } from "maplibre-gl";
-import { drawPicture } from "./marks";
 import { drawnOf, type Plane, sightOf } from "./planes";
 import { readColour, shaderLayer } from "./shader-layer";
 import type { Viewpoint } from "./view";
@@ -14,6 +13,9 @@ const PIECES = 64;
 const DASH = 0.14;
 const SHORTEST_DASH = 20;
 
+/** How far the glow reaches to both sides, compared with how thick the light itself is. */
+const REACH = 5.5;
+
 const VERTEX = `#version 300 es
 uniform mat4 matrix;
 uniform vec2 window;
@@ -24,18 +26,16 @@ uniform vec3 left;
 uniform float angle;
 uniform float rise;
 uniform float bow;
-uniform bool flying;
-uniform bool shadow;
 uniform float reach;
-uniform float drawn;
+uniform float size;
 out float along;
-out vec2 off;
+out float off;
 out float beyond;
+out float steady;
 
 vec3 arc(float t) {
   float hump = 4.0 * t * (1.0 - t);
-  vec3 ground = normalize(cos(angle * t) * start + sin(angle * t) * ahead + bow * hump * left);
-  return shadow ? ground : ground * (1.0 + rise * hump);
+  return normalize(cos(angle * t) * start + sin(angle * t) * ahead + bow * hump * left) * (1.0 + rise * hump);
 }
 
 /** In dots from the middle of the window. */
@@ -45,39 +45,39 @@ vec2 seen(vec3 place) {
 }
 
 void main() {
-  along = flying ? drawn : float(gl_VertexID / 2) / ${PIECES}.0;
+  along = float(gl_VertexID / 2) / ${PIECES}.0;
   vec3 place = arc(along);
+  vec2 here = seen(place);
   vec2 way = normalize(seen(arc(along + 0.005)) - seen(arc(along - 0.005)));
-  vec2 right = vec2(way.y, -way.x);
-  // Two corners for each step along the line, or the four corners of the plane's picture.
-  float side = gl_VertexID % 2 == 0 ? -1.0 : 1.0;
-  float front = flying ? (gl_VertexID / 2 == 0 ? 1.0 : -1.0) : 0.0;
-  off = flying ? vec2(side, -front) * 0.5 + 0.5 : vec2(side * reach, 0);
+  // Beyond the edge of the globe it can come straight towards us and turn back. It would fan out there, so it fades away.
+  vec2 before = here - seen(arc(along - 0.03));
+  vec2 after = seen(arc(along + 0.03)) - here;
+  float moved = length(before + after) / (0.06 * angle * size);
+  steady = smoothstep(0.1, 0.8, dot(normalize(before), normalize(after))) * smoothstep(0.1, 0.45, moved);
+  // Two corners for each step along the line.
+  off = gl_VertexID % 2 == 0 ? -reach : reach;
   // Above zero when it is further away than the edge of the globe.
   beyond = dot(place, place) - dot(camera, place);
-  // The light comes from the upper left.
-  vec2 aside = shadow ? vec2(0.4, -0.5) * reach : vec2(0);
-  gl_Position = vec4((seen(place) + aside + (right * side + way * front) * reach) / window * 2.0, 0, 1);
+  gl_Position = vec4((here + vec2(way.y, -way.x) * off) / window * 2.0, 0, 1);
 }`;
 
 const FRAGMENT = `#version 300 es
 precision highp float;
 uniform vec2 middle;
 uniform float radius;
-uniform bool flying;
-uniform bool shadow;
-uniform sampler2D picture;
-uniform vec3 edge;
-uniform vec3 line;
+uniform vec3 glow;
 uniform float width;
-uniform float border;
+uniform float reach;
 uniform float drawn;
+uniform float span;
 uniform float dashes;
 uniform float opening;
 uniform float gap;
+uniform float plane;
 in float along;
-in vec2 off;
+in float off;
 in float beyond;
+in float steady;
 out vec4 colour;
 
 /** 1 inside and 0 outside, with an edge that is one dot soft. */
@@ -85,48 +85,57 @@ float within(float limit, float distance) {
   return clamp(limit - distance + 0.5, 0.0, 1.0);
 }
 
-void main() {
-  float visible = beyond > 0.0 ? 1.0 - within(radius, distance(gl_FragCoord.xy, middle)) : 1.0;
-  if (flying) {
-    colour = texture(picture, off) * visible;
-    if (shadow) colour = vec4(0, 0, 0, colour.a * 0.32);
-    return;
-  }
+/** The thin light and the glow around it, this far beyond the end of a dash. */
+vec2 lit(float past) {
+  float far = length(vec2(off, past)) / width;
+  return vec2(0.9 * exp(-2.4 * far * far), 0.72 * exp(-0.42 * far * far) + 0.3 * exp(-0.1 * far * far));
+}
 
-  // How far it is to the end of the dash. Counted from the middle of the leg, so that dashes are as long on all of them.
-  float past = 0.0;
+void main() {
+  vec2 shine = lit(0.0);
   if (dashes > 0.0) {
+    // Counted from the middle of the leg, so that dashes are as long on all of them.
     float at = (along - 0.5) * dashes;
     float dots = 1.0 / length(vec2(dFdx(at), dFdy(at)));
     float room = min(gap, 0.4 * dots);
-    float whole = abs(fract(at + 0.5) - 0.5) * dots;
-    float half_way = abs(fract(at) - 0.5) * dots;
-    past = max(0.0, max(room - whole, room * opening - half_way));
+    float past = max(0.0, room - abs(fract(at + 0.5) - 0.5) * dots);
+    float past_middle = max(0.0, room - abs(fract(at) - 0.5) * dots);
+    shine = mix(lit(past), lit(max(past, past_middle)), opening);
   }
-  float far = length(vec2(off.x, past));
-  float painted = within(width * 0.5 + border, far) * step(along, drawn);
-  colour = vec4(mix(edge, line, within(width * 0.5, far)), 1) * painted * visible;
+
+  // It is brightest right behind the plane, like the tail of a comet, and fainter ahead of it. At both ends it fades away,
+  // but most of it can be seen even between two cities that are close together.
+  float behind = plane - along;
+  float tail = plane < 0.0 ? 0.0 : behind > 0.0 ? exp(-3.2 * behind) : exp(40.0 * behind);
+  float ends = mix(0.35, 1.0, smoothstep(0.0, 1.0, min(along, 1.0 - along) * span / min(34.0, 0.3 * span)));
+  shine *= ends * steady * mix(0.62, 1.0, tail);
+
+  // A thin bright light in an aqua glow. Both let the Earth shine through.
+  float light = shine.x;
+  float halo = shine.y * smoothstep(reach, 0.6 * reach, abs(off));
+  float visible = beyond > 0.0 ? 1.0 - within(radius, distance(gl_FragCoord.xy, middle)) : 1.0;
+  visible *= step(along, drawn);
+  vec4 aqua = vec4(glow, 1) * halo;
+  vec4 white = vec4(mix(glow, vec3(1), 0.62 + 0.3 * tail), 1) * light;
+  colour = (white + aqua * (1.0 - light)) * visible;
 }`;
 
-/** The routes: arcs with a white edge, whole for trips that were made and dashed for those to come. */
+const clamp = (value: number, least: number, most: number) => Math.min(Math.max(value, least), most);
+
+/** The routes: streaks of light, whole for trips that were made and in dashes for those to come. */
 export function routeLayer(
   viewpoint: () => Viewpoint,
   planesAt: (now: number) => Plane[],
   colour: (name: string) => string,
 ): CustomLayerInterface {
-  const read = (name: string) => readColour(colour(name));
-  const [edge, planned, travelled] = [read("paper"), read("planned"), read("visited")];
-  let picture: WebGLTexture | null = null;
+  const glow = readColour(colour("route"));
 
   return shaderLayer("routes", VERTEX, FRAGMENT, ({ gl, density, matrix, set }) => {
     const now = performance.now();
     const { x, y, radius, size, camera, height } = viewpoint();
-    const clamp = (value: number, least: number, most: number) => Math.min(Math.max(value, least), most);
-    const width = clamp(2 + size * 0.0014, 2.4, 3.8);
-    const border = clamp(size * 0.0028, 1, 1.75);
-    picture ??= pictureOfPlane(gl, colour);
-    gl.bindTexture(gl.TEXTURE_2D, picture);
+    const width = clamp(1.7 + size * 0.0013, 2.1, 3.5) * density;
 
+    // Safari shows nothing of a light without an opacity, so each of them has as much of it as its brightest colour.
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     set("matrix", matrix);
     set("window", [gl.drawingBufferWidth, gl.drawingBufferHeight]);
@@ -136,58 +145,31 @@ export function routeLayer(
     );
     set("middle", [x * density, gl.drawingBufferHeight - y * density]);
     set("radius", (radius + 3) * density);
-    set("edge", edge);
-    set("width", width * density);
-    set("border", border * density);
-    set("gap", (width / 2 + border + 2) * density);
+    set("glow", glow);
+    set("size", size * density);
+    set("width", width);
+    set("reach", width * REACH);
+    set("gap", 1.6 * width + 2 * density);
 
     const halvings = Math.max(0, Math.log2((size * DASH) / SHORTEST_DASH));
-    // Just before the dashes are halved, a gap opens in the middle of each, so that nothing jumps.
-    set("opening", clamp((halvings % 1) * 10 - 9, 0, 1));
+    // Before the dashes are halved, each of them grows dark in the middle, so that nothing jumps.
+    set("opening", clamp((halvings % 1) * 5 - 4, 0, 1));
 
-    const planes = planesAt(now);
-    for (const part of ["line", "shadow", "plane"]) {
-      const flying = part !== "line";
-      set("flying", flying);
-      set("shadow", part === "shadow");
-      for (const plane of planes) {
-        const sight = sightOf(plane, now);
-        set("line", plane.route.isPlanned ? planned : travelled);
-        for (const [i, leg] of plane.route.legs.entries()) {
-          if (flying && sight?.leg !== i) continue;
-          set("start", leg.start);
-          set("ahead", leg.ahead);
-          set("left", leg.left);
-          set("angle", leg.angle);
-          set("rise", leg.rise * Math.min(1, height));
-          set("bow", leg.bow);
-          if (flying && sight) {
-            const room = (Math.min(sight.along, 1 - sight.along) * leg.angle * size) / 40;
-            set("drawn", sight.along);
-            set("reach", clamp(size * 0.028, 11, 17) * sight.size * Math.min(1, room) * density);
-            gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-          } else {
-            set("drawn", drawnOf(plane, i, now));
-            set("dashes", plane.route.isPlanned ? (leg.angle / DASH) * 2 ** Math.floor(halvings) : 0);
-            set("reach", (width / 2 + border + 1) * density);
-            gl.drawArrays(gl.TRIANGLE_STRIP, 0, 2 * PIECES + 2);
-          }
-        }
+    for (const plane of planesAt(now)) {
+      const sight = sightOf(plane, now);
+      for (const [i, leg] of plane.route.legs.entries()) {
+        set("start", leg.start);
+        set("ahead", leg.ahead);
+        set("left", leg.left);
+        set("angle", leg.angle);
+        set("rise", leg.rise * Math.min(1, height));
+        set("bow", leg.bow);
+        set("span", leg.angle * size);
+        set("drawn", drawnOf(plane, i, now));
+        set("plane", sight?.leg === i ? sight.along : -1);
+        set("dashes", plane.route.isPlanned ? (leg.angle / DASH) * 2 ** Math.floor(halvings) : 0);
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 2 * PIECES + 2);
       }
     }
   });
-}
-
-function pictureOfPlane(gl: WebGL2RenderingContext, colour: (name: string) => string): WebGLTexture | null {
-  const picture = drawPicture("plane", colour);
-  if (!picture) return null;
-  const texture = gl.createTexture();
-  gl.bindTexture(gl.TEXTURE_2D, texture);
-  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, picture);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-  gl.generateMipmap(gl.TEXTURE_2D);
-  return texture;
 }

@@ -9,7 +9,7 @@ export function PlanCard({ trip, plan, children }: { trip: Trip; plan: Plan; chi
   const days = countDays(trip.stops);
   return (
     <Card kind="plan" title={`${days} ${days === 1 ? "day" : "days"}, planned`}>
-      {plan.summary && <p className="wrap-anywhere text-pretty leading-relaxed">{plan.summary}</p>}
+      {plan.summary && <p className="wrap-anywhere text-pretty text-[0.9375rem] leading-relaxed">{plan.summary}</p>}
       <Signature by={plan.by} madeAt={plan.madeAt} verb="Planned" />
       {children}
     </Card>

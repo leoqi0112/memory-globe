@@ -18,7 +18,7 @@ import {
   withDatabase,
 } from "./fixtures";
 import { look } from "./look";
-import { openAtlas, placeOfChosen } from "./on-globe";
+import { middleOfFreeSpace, openAtlas } from "./on-globe";
 
 type Question = { path: string; request: Record<string, unknown>; answer: ServerResponse; isLeft: boolean };
 
@@ -125,7 +125,7 @@ test("plans a trip the way someone would like it, and keeps the plan only when t
 test("shows what there is to do in a day, and the globe where that is", async ({ page, isMobile }) => {
   await openAtlas(page);
   await planDays(page, 8);
-  const isAtTokyo = async () => (await look(page, { at: await placeOfChosen(page) })).isChosen;
+  const isAtTokyo = async () => (await look(page, { at: await middleOfFreeSpace(page) })).isChosen;
   expect(await isAtTokyo()).toBe(false);
   const day = daysIn(page, "Tokyo").getByRole("group").first();
   await expect(day.getByRole("link")).toHaveCount(0);
