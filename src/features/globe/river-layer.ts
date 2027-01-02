@@ -1,7 +1,6 @@
-import type { CustomLayerInterface } from "maplibre-gl";
 import lines from "./earth/rivers.json";
 import { LOWERED } from "./earth-shaders";
-import { shaderLayer } from "./shader-layer";
+import { type Layer, shaderLayer } from "./shader-layer";
 import { type Vector, vectorOf } from "./sphere";
 import { inPicture, LEAN, matrixOf, slabOf, type Viewpoint } from "./view";
 
@@ -78,7 +77,7 @@ const ROAD = [
 ] as const;
 
 /** The great rivers, as ribbons that lie on the land, and the roads that lead from island to island. */
-export function riverLayer(viewpoint: () => Viewpoint): CustomLayerInterface {
+export function riverLayer(viewpoint: () => Viewpoint): Layer {
   let shape: Shape | null = null;
 
   return shaderLayer("rivers", VERTEX, FRAGMENT, ({ gl, set }) => {

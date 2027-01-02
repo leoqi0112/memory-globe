@@ -5,6 +5,7 @@ import type { CityId, TripId } from "@/domain/ids";
 import type { Trip } from "@/domain/trip";
 import { type EarthLayer, earthLayer } from "./earth-layer";
 import { decode, type EarthFiles, loadTiles } from "./earth-map";
+import { hasGraphicsHardware, learn, newEffort, newTimer, shareInMotion, type Timer } from "./effort";
 import { mapStyle } from "./map-style";
 import { drawPicture, PIXEL_RATIO, type Token, tokenOf } from "./marks";
 import {
@@ -39,6 +40,7 @@ import {
   type Viewpoint,
   zoomForRadius,
 } from "./view";
+import { type Plan, type WorldLayer, worldLayer } from "./world-layer";
 
 maplibregl.setWorkerUrl(new URL("maplibre-gl/dist/maplibre-gl-worker.mjs", import.meta.url).toString());
 
@@ -110,6 +112,10 @@ const LINE_REACH = 12;
 const MARGIN = { x: 80, y: 44 };
 /** How many times as large as when it is seen whole the globe can be while the years go by. */
 const LARGEST_WHILE_FAR = 1.5;
+/** How long the camera has to stay where it is before a slow device draws the Earth with all of its dots. */
+const PAUSE = 200;
+/** While the camera moves, there are at least this many dots for each pixel, along each side. */
+const FEWEST_DOTS = 0.5;
 /** How far an arrow key turns the globe, in pixels. */
 const STEPS: Record<string, [number, number]> = {
   ArrowLeft: [-100, 0],
@@ -117,18 +123,6 @@ const STEPS: Record<string, [number, number]> = {
   ArrowUp: [0, -100],
   ArrowDown: [0, 100],
 };
-
-/** Without it, the processor draws everything. Then the globe moves twice as smoothly if its edges are not smooth. */
-function hasGraphicsHardware() {
-  const gl = document.createElement("canvas").getContext("webgl2", { failIfMajorPerformanceCaveat: true });
-  if (!gl) return false;
-  // Not every browser says so by itself. Some keep the name to themselves until they are asked for it in this way.
-  const name = gl.getParameter(gl.RENDERER);
-  const info = name === "WebKit WebGL" ? gl.getExtension("WEBGL_debug_renderer_info") : null;
-  const fullName = String(info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : name);
-  gl.getExtension("WEBGL_lose_context")?.loseContext();
-  return !/swiftshader|llvmpipe|softpipe|software|basic render/i.test(fullName);
-}
 
 export function createGlobe(
   container: HTMLElement,
@@ -162,6 +156,8 @@ export function createGlobe(
   let isTurned = false;
 
   const calm = matchMedia("(prefers-reduced-motion: reduce)");
+  const hasHardware = hasGraphicsHardware();
+  const effort = newEffort(!hasHardware);
   const listening = new AbortController();
   const theme = getComputedStyle(container);
   const colour = (name: string) => theme.getPropertyValue(`--color-${name}`).trim();
@@ -182,7 +178,8 @@ export function createGlobe(
     attributionControl: false,
     // Sharp on the largest screens too. By default it draws no more than 4096 pixels across.
     maxCanvasSize: [8192, 8192],
-    canvasContextAttributes: { antialias: hasGraphicsHardware() },
+    // Without a graphics chip, the globe moves twice as smoothly if its edges are not smooth.
+    canvasContextAttributes: { antialias: hasHardware },
     locale: { "Map.Title": "Globe. The arrow keys turn it, plus and minus zoom." },
   });
   map.touchZoomRotate.disableRotation();
@@ -363,33 +360,61 @@ export function createGlobe(
 
   const sea = newSea();
   let nextPicture = 0;
+  /** Whether the camera has moved since the last picture, and when one was last drawn after it had. */
+  let hasMoved = false;
+  let movedAt = Number.NEGATIVE_INFINITY;
+
+  /** Whether anything moves that nobody has asked for. On a slow device, the sea only moves together with the camera. */
+  const isLively = () => !calm.matches && !effort.isSlow;
 
   /** The sea moves for as long as someone is there or something else moves, and calms down soon after. */
   function stir() {
     const isStill = paceOf(sea, performance.now()) === 0;
     sea.stirred = performance.now();
-    if (isStill && !calm.matches) map.triggerRepaint();
+    if (isStill && isLively()) map.triggerRepaint();
   }
-  map.on("move", stir);
+  map.on("move", () => {
+    hasMoved = true;
+    stir();
+  });
   for (const type of ["pointermove", "pointerdown", "wheel", "keydown"])
     window.addEventListener(type, stir, { capture: true, passive: true, signal: listening.signal });
 
-  /** How long the sea has been moving when this picture is drawn. */
-  function secondsOfSea() {
+  /** How long the sea has been moving. */
+  const secondsOfSea = () => sea.age / 1000;
+
+  /** What the Earth is to be like in the picture that is being drawn, and when there has to be another one. */
+  function planNext(earth: EarthLayer): Plan {
+    timer?.begin();
     const now = performance.now();
-    if (!calm.matches) flow(sea, now);
+    // It may have moved long ago, if the last picture took long. All the more, this one must not take long as well.
+    if (hasMoved) movedAt = now;
+    hasMoved = false;
+    const isUnderWay = (map.isMoving() || turning !== 0 || followed !== null) && now - movedAt < PAUSE;
+    if (!calm.matches && (isUnderWay || isLively())) flow(sea, now);
+    const wait = effort.isSlow ? isUnderWay && PAUSE : isLively() && paceOf(sea, now) > 0 && INTERVAL;
     clearTimeout(nextPicture);
-    if (!calm.matches && paceOf(sea, now) > 0)
-      nextPicture = window.setTimeout(() => !listening.signal.aborted && map.triggerRepaint(), INTERVAL);
-    return sea.age / 1000;
+    if (wait) nextPicture = window.setTimeout(() => !listening.signal.aborted && map.triggerRepaint(), wait);
+    if (!effort.isSlow) return { look: null, sharpness: 1 };
+    const { x, y, size, camera, height } = viewpoint();
+    const least = (FEWEST_DOTS / map.getPixelRatio()) ** 2;
+    return {
+      look: [x, y, size, ...camera, height, sea.age, earth.share()].join(),
+      sharpness: isUnderWay ? Math.sqrt(shareInMotion(effort, least)) : 1,
+    };
   }
 
   let isReady = false;
   /** What draws the Earth. The browser can take it away together with the graphics, and then there is another one. */
   let earthNow: EarthLayer | null = null;
+  let world: WorldLayer | null = null;
+  let timer: Timer | null = null;
   const isLoaded = map.once("load");
   // This happens again when the browser gives the graphics back, and by then it has forgotten the layers.
   map.on("style.load", async () => {
+    const gl = hasHardware ? map.getCanvas().getContext("webgl2") : null;
+    // Without a graphics chip there is nothing to measure. The device counts as slow, and that does not change.
+    timer = gl && newTimer(gl, (time, share) => learn(effort, time, share));
     map.addLayer(routeLayer(viewpoint, movePlanes, colour), "chosen");
     map.addLayer(
       planeLayer(viewpoint, () => planes.filter(isShown)),
@@ -401,12 +426,12 @@ export function createGlobe(
     try {
       const files = await earth;
       const [coast, ground] = await Promise.all([decode(files.coast), decode(files.ground)]);
-      if (listening.signal.aborted || map.getLayer("earth")) return;
+      if (listening.signal.aborted || map.getLayer("world")) return;
       const layer = earthLayer({ coast, ground, viewpoint, seconds: secondsOfSea });
+      const scenery = sceneryLayer({ viewpoint, seconds: secondsOfSea });
       earthNow = layer;
-      map.addLayer(layer, "routes");
-      map.addLayer(riverLayer(viewpoint), "routes");
-      map.addLayer(sceneryLayer({ viewpoint, seconds: () => sea.age / 1000 }), "routes");
+      world = worldLayer([layer, riverLayer(viewpoint), scenery], () => planNext(layer));
+      map.addLayer(world, "routes");
       void isLoaded.then(() => refine(layer));
     } catch (error) {
       console.warn("The Earth could not be loaded:", error);
@@ -417,6 +442,10 @@ export function createGlobe(
     isReady = true;
     launch();
     events.onReady();
+  });
+  map.on("render", () => {
+    // A picture takes longer while new parts of the map are handed over.
+    if (isReady && !earthNow?.isBusy()) timer?.end(world?.drawn() ?? 0);
   });
   /** The coasts from close by come later, one square for each picture, so that the globe never stops while it turns. */
   let tiles: Promise<Blob[]> | null = null;
@@ -471,19 +500,17 @@ export function createGlobe(
     turning = 0;
   }
 
-  // Until someone does something, the globe turns once around, unless this computer can hardly keep up with it.
-  if (!calm.matches) {
+  // Until someone does something, the globe turns once around, unless that is too much for this device.
+  if (isLively()) {
     let last = performance.now();
     let turned = 0;
-    let slowFrames = 0;
     const turn = (now: number) => {
       const step = (DEGREES_PER_SECOND * Math.min(now - last, 100)) / 1000;
-      slowFrames = now - last > 90 ? slowFrames + 1 : 0;
       map.jumpTo({ ...viewFrom(map.getCenter().lng - step), padding: frame });
       lookAgain(now);
       last = now;
       turned += step;
-      if (!calm.matches && turned < 360 && slowFrames < 10) turning = requestAnimationFrame(turn);
+      if (isLively() && turned < 360) turning = requestAnimationFrame(turn);
       else {
         stopTurning();
         void draw();

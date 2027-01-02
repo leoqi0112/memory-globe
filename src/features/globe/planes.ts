@@ -1,7 +1,7 @@
 import type { CityId } from "@/domain/ids";
 import type { Leg, Route } from "./routes";
 
-/** The paper plane that travels along a route. All times are in milliseconds. */
+/** The plane that travels along a route. All times are in milliseconds. */
 export type Plane = {
   route: Route;
   isFlying: boolean;

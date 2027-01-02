@@ -1,11 +1,11 @@
 import { useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { type Atlas, shareOfSamples } from "@/domain/atlas";
-import { type Change, isSample, summarise, undoing, withoutSamples } from "@/domain/changes";
+import { type Change, summarise, undoing, withoutSamples } from "@/domain/changes";
 import { lacking, readBackup } from "@/storage/backup";
 import { useAtlas } from "./atlas-store";
 import { Button } from "./button";
-import { exportAtlas } from "./export-atlas";
+import { exportAtlas, hasOwn } from "./export-atlas";
 
 /** The end of the list: where this atlas is kept, and what can be done with it as a whole. */
 export function Colophon() {
@@ -49,9 +49,9 @@ export function Colophon() {
   }
 
   function takeOut() {
-    const hasOwn = [...Object.values(atlas), ...Object.values(unreadable)].flat().some((record) => !isSample(record));
-    if (hasOwn) exportAtlas({ atlas, unreadable });
-    setNews(hasOwn ? null : { text: "There is nothing to export yet. Samples are left out." });
+    const hasAny = hasOwn({ atlas, unreadable });
+    if (hasAny) exportAtlas({ atlas, unreadable });
+    setNews(hasAny ? null : { text: "There is nothing to export yet. Samples are left out." });
   }
 
   return (

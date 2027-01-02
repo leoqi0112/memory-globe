@@ -236,7 +236,12 @@ void main() {
   vec2 from = (gl_FragCoord.xy - middle) / density;
   float far = length(from);
   float edge = outlineOf(1.0 - slab);
-  if (far > edge * 1.065 + 2.0) {
+  // The outlines come first. Once some dots have nothing more to do, their neighbours can no longer tell how wide a dot is.
+  float isGlobe = above(0.0, edge - far);
+  float isHighEnough = above(0.0, outlineOf(1.0) - far);
+  // Around the globe there are two rings of light, and then there is nothing.
+  float ring = 0.3 * above(0.0, edge * 1.03 - far) + 0.22 * above(0.0, edge * 1.065 - far);
+  if (ring == 0.0) {
     colour = vec4(0);
     return;
   }
@@ -294,7 +299,7 @@ void main() {
     }
   }
 
-  float isLand = above(0.0, shore) * above(0.0, outlineOf(1.0) - far);
+  float isLand = above(0.0, shore) * isHighEnough;
   // From one cliff to another one behind it, this distance jumps. So it is the one at the water that tells how wide a dot is.
   float isSide = clamp(side / max(fwidth(away), 1e-5) + 0.5, 0.0, 1.0);
   // What is hidden is not worked out, except for a few dots next to it: their neighbours need to know about them.
@@ -323,7 +328,5 @@ void main() {
   float light = dot(top, sun);
   seen *= mix(vec3(0.66, 0.7, 0.95), vec3(1), 0.45 * above(-0.42, light) + 0.55 * above(-0.24, light));
 
-  // ---- Around the globe there are two rings of light
-  float ring = 0.3 * above(0.0, edge * 1.03 - far) + 0.22 * above(0.0, edge * 1.065 - far);
-  colour = mix(vec4(rgb(0x4fb2ff), 1) * ring, vec4(seen, 1), max(isLand, above(0.0, edge - far)));
+  colour = mix(vec4(rgb(0x4fb2ff), 1) * ring, vec4(seen, 1), max(isLand, isGlobe));
 }`;

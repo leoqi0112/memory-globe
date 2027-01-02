@@ -93,6 +93,20 @@ test("shows how many stars a visit has, also in the colours that someone has cho
   }
 });
 
+test("draws stronger lines for someone who has asked for more contrast", async ({ page }) => {
+  await page.goto("./");
+  await expect(page.getByText(summary)).toBeVisible();
+  const line = () =>
+    page
+      .locator("header")
+      .first()
+      .evaluate((header) => Number(getComputedStyle(header).borderTopColor.match(/\d+/)?.[0]));
+  const usual = await line();
+  await page.emulateMedia({ contrast: "more" });
+  expect(await line()).toBeGreaterThan(usual + 50);
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+});
+
 test("tells which cities a trip without a date will lead to", async ({ page }) => {
   await page.goto("./");
   await expect(page.getByText(summary)).toBeVisible();

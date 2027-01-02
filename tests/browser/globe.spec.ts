@@ -11,12 +11,14 @@ import {
   expectRest,
   expectStillness,
   LINE,
+  LOST_LAYERS,
   middleOfFreeSpace,
   onScreen,
   openAtlas,
   type Place,
   radiusAtCity,
   skipWithoutGraphics,
+  takeGraphics,
 } from "./on-globe";
 
 /** Opens a city and finds the dot of the one nearest to it. From Paris that is London, and from Istanbul it is Cairo. */
@@ -772,39 +774,17 @@ test.describe("with movement", () => {
 });
 
 test.describe("when the browser takes the graphics away", () => {
-  // The app does add it again, as the end of the test shows.
-  test.use({
-    expectedConsole: [
-      /^warning: Custom layer with id '(earth|rivers|scenery|routes|planes)' cannot be restored .* You will need to re-add it/,
-    ],
-  });
-
-  const notice = (page: Page) => page.getByText(/^Your browser has paused the globe/);
-
-  async function takeGraphics(page: Page) {
-    const graphics = await canvasOf(page).evaluateHandle((canvas: HTMLCanvasElement) => {
-      const extension = canvas.getContext("webgl2")?.getExtension("WEBGL_lose_context");
-      extension?.loseContext();
-      return extension;
-    });
-    await expect(notice(page)).toBeVisible();
-    return graphics;
-  }
-
-  async function giveBack(page: Page, graphics: Awaited<ReturnType<typeof takeGraphics>>) {
-    await graphics.evaluate((extension) => extension?.restoreContext());
-    await expect(notice(page)).toHaveCount(0);
-  }
+  test.use({ expectedConsole: [LOST_LAYERS] });
 
   test("says so, and recovers when it gives them back", async ({ page }) => {
     const radius = radiusAtCity(page);
     await openAtlas(page);
     await choose(page, "Istanbul");
     await expectDotInPlace(page);
-    const graphics = await takeGraphics(page);
+    const giveBack = await takeGraphics(page);
     await choose(page, "Paris");
     await page.setViewportSize({ width: 1100, height: 700 });
-    await giveBack(page, graphics);
+    await giveBack();
     await expectDotInPlace(page);
     const places: Record<"biscay" | "spain", Place> = { biscay: [-6, 45.5], spain: [-4, 40] };
     const { biscay, spain } = await coloursOf(page, 3, places, [2.35, 48.86], radius);
@@ -826,7 +806,8 @@ test.describe("when the browser takes the graphics away", () => {
       await route.fallback();
     });
     await openAtlas(page);
-    await giveBack(page, await takeGraphics(page));
+    const giveBack = await takeGraphics(page);
+    await giveBack();
     arrive();
     expect(await drawingsAtRest()).toBeGreaterThan(0);
   });

@@ -1,6 +1,5 @@
-import type { CustomLayerInterface } from "maplibre-gl";
 import { drawnOf, type Plane, sightOf } from "./planes";
-import { readColour, shaderLayer } from "./shader-layer";
+import { type Layer, readColour, shaderLayer } from "./shader-layer";
 import type { Viewpoint } from "./view";
 
 /** How many straight pieces an arc is made of. */
@@ -127,10 +126,10 @@ export function routeLayer(
   viewpoint: () => Viewpoint,
   planesAt: (now: number) => Plane[],
   colour: (name: string) => string,
-): CustomLayerInterface {
+): Layer {
   const glow = readColour(colour("route"));
 
-  return shaderLayer("routes", VERTEX, FRAGMENT, ({ gl, density, matrix, set }) => {
+  return shaderLayer("routes", VERTEX, FRAGMENT, ({ gl, sheet, density, matrix, set }) => {
     const now = performance.now();
     const { x, y, radius, size, camera, height } = viewpoint();
     const width = clamp(1.7 + size * 0.0013, 2.1, 3.5) * density;
@@ -138,12 +137,12 @@ export function routeLayer(
     // Safari shows nothing of a light without an opacity, so each of them has as much of it as its brightest colour.
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     set("matrix", matrix);
-    set("window", [gl.drawingBufferWidth, gl.drawingBufferHeight]);
+    set("window", [sheet.width, sheet.height]);
     set(
       "camera",
       camera.map((value) => value * (1 + height)),
     );
-    set("middle", [x * density, gl.drawingBufferHeight - y * density]);
+    set("middle", [x * density, sheet.height - y * density]);
     set("radius", (radius + 3) * density);
     set("glow", glow);
     set("size", size * density);

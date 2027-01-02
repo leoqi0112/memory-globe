@@ -1,9 +1,8 @@
-import type { CustomLayerInterface } from "maplibre-gl";
 import { type Mesh, PARTS, shared } from "./kit";
 import { type Model, NATURE } from "./nature";
 import { isFlat, isSky, PLACED, placed } from "./scenery";
 import { FRAGMENT, VERTEX } from "./scenery-shaders";
-import { shaderLayer } from "./shader-layer";
+import { type Layer, shaderLayer } from "./shader-layer";
 import type { Vector } from "./sphere";
 import { inPicture, LEAN, matrixOf, SUN, type Viewpoint } from "./view";
 
@@ -15,11 +14,11 @@ type Options = {
 };
 
 /** Mountains, trees and clouds, and what swims on the sea. */
-export function sceneryLayer({ viewpoint, seconds }: Options): CustomLayerInterface {
+export function sceneryLayer({ viewpoint, seconds }: Options): Layer {
   /** Those that have been needed so far. */
   const models = new Map<Model, Shape>();
 
-  return shaderLayer("scenery", VERTEX, FRAGMENT, ({ gl, density, set }) => {
+  return shaderLayer("scenery", VERTEX, FRAGMENT, ({ gl, sheet, density, set }) => {
     const view = viewpoint();
     const { x, y, radius, camera, height } = view;
     const { clientWidth, clientHeight } = gl.canvas as HTMLCanvasElement;
@@ -35,7 +34,7 @@ export function sceneryLayer({ viewpoint, seconds }: Options): CustomLayerInterf
     set("lean", inPicture(camera, [0, LEAN, 0]));
     set("light", inPicture(camera, LIGHT));
     set("sun", inPicture(camera, SUN));
-    set("middle", [x * density, gl.drawingBufferHeight - y * density]);
+    set("middle", [x * density, sheet.height - y * density]);
     set("outline", radius * density);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
 

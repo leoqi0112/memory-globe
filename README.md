@@ -1,7 +1,10 @@
 # Memory Globe
 
 An atlas of where you have been and where you want to go. It keeps everything in your own browser. What you record only
-leaves it when you ask Claude to plan a trip or to write about one, or export it yourself.
+leaves it when you ask Claude to plan a trip or to write about one, or export it yourself. You can try it at
+https://leoqi0112.github.io/memory-globe/.
+
+![The globe with the glowing route from London to Cairo, between the list of cities and the panel of Istanbul](docs/memory-globe.webp)
 
 It begins with twelve cities and some sample travels on a cartoon Earth, and flies to the city you choose. A plane draws the
 route of each trip as a streak of light: a whole one for a trip you have made, a dashed one for a trip you are planning.
@@ -132,6 +135,7 @@ No test ever asks Claude. They answer in its place, so they cost nothing.
 | `app`                     | The page, its fonts, its colours and its layout.                                          |
 | `app/api`                 | The small server that asks Claude. It only answers to the app on the same computer.       |
 | `scripts`                 | Make the maps of the Earth and the list of places. Only needed to change these.           |
+| `tests`                   | For the rules, and for the app in a real browser, where they also look at the globe.      |
 
 The globe is a cartoon of the real Earth. Its coasts, lakes and rivers come from
 [Natural Earth](https://www.naturalearthdata.com), and have been made rounder. Mountains stand and the sea is deep where
@@ -140,6 +144,10 @@ ice lie where [Blue Marble](https://science.nasa.gov/earth/earth-observatory/blu
 Observatory shows them. `scripts/pack-earth.mjs` has turned all of that into the small maps in `src/features/globe/earth`,
 together with the rivers and a list of everything that stands on the land. [MapLibre](https://maplibre.org) moves the camera
 and draws the names. All of this is part of the app, so it needs neither a map service nor a key.
+
+Where the graphics are slow, the Earth does not turn by itself, its sea rests whenever the camera does, and it is a little
+less sharp while it moves. Once it stands still, it is as sharp as everywhere. `src/features/globe/effort.ts` finds out how
+long a picture takes, and decides that.
 
 Mountains, trees, planes and landmarks have no files of their own. They are put together from simple shapes in
 `src/features/globe/mountains.ts`, `nature.ts`, `plane-model.ts` and `landmarks`. To give a city a landmark, write a function

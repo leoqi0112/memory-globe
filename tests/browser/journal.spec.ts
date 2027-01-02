@@ -1,7 +1,19 @@
 import { readFile } from "node:fs/promises";
 import { AxeBuilder } from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
-import { card, choose, expect, openByName, refuseToSave, rowOf, rowsOf, stored, test, withDatabase } from "./fixtures";
+import {
+  card,
+  choose,
+  expect,
+  openByName,
+  openView,
+  refuseToSave,
+  rowOf,
+  rowsOf,
+  stored,
+  test,
+  withDatabase,
+} from "./fixtures";
 import { countDrawings } from "./on-globe";
 
 const summary = "7 visited, 4 on the wishlist, all samples";
@@ -463,6 +475,86 @@ test.describe("when a change cannot be saved", () => {
     await expect(page.getByText("could not be saved")).toHaveCount(0);
     expect(await page.evaluate(() => document.activeElement?.tagName)).toBe("BUTTON");
     expect(await visitTo(page, "Q406")).toMatchObject([{ note: "Nobody else must lose this.", origin: "user" }]);
+  });
+});
+
+test.describe("when a screen fails in a way that nobody has thought of", () => {
+  test.use({ expectedConsole: [/Broken by a test|The atlas could not be saved|Browser storage could not be opened/] });
+
+  /** Opens the timeline after making sure that it cannot be drawn. */
+  async function breakTimeline(page: Page) {
+    await page.evaluate(() => {
+      Intl.ListFormat.prototype.format = () => {
+        throw new Error("Broken by a test");
+      };
+    });
+    await openView(page, "Timeline");
+    await expect(page.getByRole("heading", { name: "Something went wrong." })).toBeVisible();
+    expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  }
+
+  async function exported(page: Page) {
+    const [file] = await Promise.all([
+      page.waitForEvent("download"),
+      page.getByRole("button", { name: "Export my atlas" }).click(),
+    ]);
+    return readFile(await file.path(), "utf8");
+  }
+
+  test("says that nothing is lost, and lets someone go on", async ({ page }) => {
+    await openAtlas(page);
+    await choose(page, "Istanbul");
+    await button(page, "Edit").click();
+    await note(page).fill("This outlasts everything.");
+    await endOfList(page);
+    await breakTimeline(page);
+    await expect(page.locator("main").getByRole("alert")).toContainText(
+      "What you have recorded is safe in this browser.",
+    );
+    expect(await exported(page)).toContain("This outlasts everything.");
+    await page.getByRole("button", { name: "Reload the page" }).click();
+    await expect(page.getByText("7 visited, 4 on the wishlist, some samples")).toBeVisible();
+    expect(await visitTo(page, "Q406")).toMatchObject([{ note: "This outlasts everything." }]);
+  });
+
+  test("does not say so when something has not been saved", async ({ page }) => {
+    await openAtlas(page);
+    await choose(page, "Istanbul");
+    await button(page, "Edit").click();
+    await refuseToSave(page);
+    await note(page).fill("This is only here.");
+    await expect(card(page).getByRole("alert")).toBeVisible();
+    await endOfList(page);
+    await breakTimeline(page);
+    await expect(page.locator("main").getByRole("alert")).toContainText("Your latest changes could not be saved.");
+    expect(await exported(page)).toContain("This is only here.");
+    // The browser asks before the page goes.
+    const question = page.waitForEvent("dialog");
+    await page.close({ runBeforeUnload: true });
+    expect((await question).type()).toBe("beforeunload");
+  });
+
+  test("asks for an export only if there is something to lose", async ({ page }) => {
+    await page.addInitScript(() => {
+      IDBFactory.prototype.open = () => {
+        throw new DOMException("Access denied", "SecurityError");
+      };
+    });
+    await page.goto("./");
+    await rowOf(page, "Istanbul").waitFor();
+    await breakTimeline(page);
+    const notice = page.locator("main").getByRole("alert");
+    await expect(notice).toContainText("Reload the page to go on.");
+    await expect(notice.getByRole("button")).toHaveText(["Reload the page"]);
+
+    await notice.getByRole("button").click();
+    await choose(page, "Istanbul");
+    await button(page, "Edit").click();
+    await note(page).fill("This is nowhere else.");
+    await endOfList(page);
+    await breakTimeline(page);
+    await expect(notice).toContainText("Your latest changes could not be saved.");
+    expect(await exported(page)).toContain("This is nowhere else.");
   });
 });
 

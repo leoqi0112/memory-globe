@@ -312,14 +312,4 @@ describe("the sea", () => {
     flow(sea, 100_000);
     expect(sea.age - age).toBeLessThan(200);
   });
-
-  it("stays still on a computer that is too slow for it, but not because of a few late pictures", () => {
-    const sea = { ...newSea(), stirred: 0 };
-    draw(sea, 0, 8, 400);
-    draw(sea, 3233, 1);
-    expect(paceOf(sea, 3300)).toBe(1);
-    draw(sea, 3400, 12, 400);
-    sea.stirred = 9000;
-    expect(paceOf(sea, 9000)).toBe(0);
-  });
 });

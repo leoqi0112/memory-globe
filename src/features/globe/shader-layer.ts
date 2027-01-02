@@ -1,4 +1,4 @@
-import type { CustomLayerInterface } from "maplibre-gl";
+import type { CustomLayerInterface, CustomRenderMethodInput } from "maplibre-gl";
 
 /** What it takes to draw with shaders of our own. */
 export type Pen = {
@@ -10,9 +10,13 @@ export type Pen = {
   choose: (name: string, value: number) => void;
 };
 
-/** The same on the map. */
+/** What is drawn on, in dots. */
+export type Sheet = { width: number; height: number };
+
+/** The same on a sheet. */
 export type Brush = Pen & {
-  /** How many dots of the screen make up one pixel of the page. */
+  sheet: Sheet;
+  /** How many of its dots make up one pixel of the page. */
   density: number;
   /** Takes a globe with a radius of one, in MapLibre's axes, to the picture. */
   matrix: number[];
@@ -60,13 +64,13 @@ export function penFor(gl: WebGL2RenderingContext, vertex: string, fragment: str
   };
 }
 
+/** A layer of the map that can also be drawn on something else than the canvas. */
+export type Layer = Omit<CustomLayerInterface, "render"> & {
+  render: (gl: WebGL2RenderingContext, input: CustomRenderMethodInput, sheet?: Sheet) => void;
+};
+
 /** A layer with its own shaders. It has no data for them: they work out every corner from its number. */
-export function shaderLayer(
-  id: string,
-  vertex: string,
-  fragment: string,
-  paint: (brush: Brush) => void,
-): CustomLayerInterface {
+export function shaderLayer(id: string, vertex: string, fragment: string, paint: (brush: Brush) => void): Layer {
   let take: (() => Pen) | null = null;
   let corners: WebGLVertexArrayObject | null = null;
 
@@ -77,13 +81,17 @@ export function shaderLayer(
       take = penFor(gl, vertex, fragment);
       corners = gl.createVertexArray();
     },
-    render(gl, { modelViewProjectionMatrix }) {
+    render(
+      gl,
+      { modelViewProjectionMatrix },
+      sheet = { width: gl.drawingBufferWidth, height: gl.drawingBufferHeight },
+    ) {
       if (!take) return;
       const pen = take();
       gl.bindVertexArray(corners);
       gl.enable(gl.BLEND);
-      const density = gl.drawingBufferWidth / (gl.canvas as HTMLCanvasElement).clientWidth;
-      paint({ ...pen, density, matrix: Array.from(modelViewProjectionMatrix) });
+      const density = sheet.width / (gl.canvas as HTMLCanvasElement).clientWidth;
+      paint({ ...pen, sheet, density, matrix: Array.from(modelViewProjectionMatrix) });
       gl.bindVertexArray(null);
     },
   };

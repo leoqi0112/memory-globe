@@ -1,6 +1,11 @@
+import { isSample } from "@/domain/changes";
 import { today } from "@/domain/dates";
 import { writeBackup } from "@/storage/backup";
 import type { LoadedAtlas } from "@/storage/repository";
+
+/** Whether there is anything in it beside the samples, which are never exported. */
+export const hasOwn = ({ atlas, unreadable }: LoadedAtlas) =>
+  [...Object.values(atlas), ...Object.values(unreadable)].flat().some((record) => !isSample(record));
 
 /** Hands someone their atlas as a file. */
 export const exportAtlas = ({ atlas, unreadable }: LoadedAtlas) =>

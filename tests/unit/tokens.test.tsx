@@ -4,17 +4,19 @@ import { describe, expect, it } from "vitest";
 import { StatusMark } from "@/features/atlas/status-mark";
 import { MARKS, PICTURES, type Shape, tokenOf } from "@/features/globe/marks";
 
-const css = readFileSync("app/globals.css", "utf8");
-const theme = new Map(
-  [...css.matchAll(/--color-([a-z-]+): #([0-9a-f]{6});/g)].map(([, name = "", hex = ""]) => [name, hex]),
-);
+/** The colours of the app, and after them those that are different for someone who has asked for more contrast. */
+const [usual, stronger] = readFileSync("app/globals.css", "utf8")
+  .split("@media (prefers-contrast: more)")
+  .map((css) => [...css.matchAll(/--color-([a-z-]+): #([0-9a-f]{6});/g)].map(([, name = "", hex = ""]) => [name, hex]));
+const theme = new Map(usual as [string, string][]);
+const strongTheme = new Map([...theme, ...(stronger as [string, string][])]);
 const all = [false, true].flatMap((visited) =>
   [false, true].flatMap((wished) => [false, true].map((planned) => ({ visited, wished, planned }))),
 );
 
 /** How light one of the app's colours is, from 0 to 1, the way the eye takes it. */
-function lightness(name: string) {
-  const hex = theme.get(name);
+function lightness(name: string, colours: typeof theme) {
+  const hex = colours.get(name);
   if (!hex) throw new Error(`The app has no colour called ${name}.`);
   const [red = 0, green = 0, blue = 0] = [0, 2, 4].map((at) => {
     const part = Number.parseInt(hex.slice(at, at + 2), 16) / 255;
@@ -23,8 +25,8 @@ function lightness(name: string) {
   return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
 }
 /** From 1, where nothing can be told apart, to 21 for black and white. */
-function contrast(one: string, other: string) {
-  const [dark = 0, light = 0] = [lightness(one), lightness(other)].toSorted((a, b) => a - b);
+function contrast(one: string, other: string, colours = theme) {
+  const [dark = 0, light = 0] = [lightness(one, colours), lightness(other, colours)].toSorted((a, b) => a - b);
   return (light + 0.05) / (dark + 0.05);
 }
 
@@ -72,5 +74,13 @@ describe("the colours of the app", () => {
 
   it("let everyone see the marks, on a dark window as well as on a white switch", () => {
     for (const ground of ["panel", "raised", "paper"]) expect(contrast("visited", ground), ground).toBeGreaterThan(3);
+  });
+
+  it("stand out more for someone who has asked for that, and so do the lines", () => {
+    for (const ground of ["ink", "panel", "raised"]) {
+      for (const letters of ["paper", "muted", "faint"])
+        expect(contrast(letters, ground, strongTheme), `${letters} on ${ground}`).toBeGreaterThan(7);
+      expect(contrast("line", ground, strongTheme), ground).toBeGreaterThan(3);
+    }
   });
 });

@@ -25,6 +25,25 @@ export async function middleOfFreeSpace(page: Page): Promise<Point & { radius: n
 /** The radius of the globe while it shows a city. It stays the same when the window becomes smaller. */
 export const radiusAtCity = (page: Page) => Math.max(900, 1.2 * (page.viewportSize()?.height ?? 0));
 
+/** MapLibre says this about our own layers when the graphics are gone. The app does add them again. */
+export const LOST_LAYERS =
+  /^warning: Custom layer with id '(world|routes|planes)' cannot be restored .* You will need to re-add it/;
+
+/** Takes the graphics away from the globe, as a browser may do. The result gives them back. */
+export async function takeGraphics(page: Page) {
+  const graphics = await canvasOf(page).evaluateHandle((canvas: HTMLCanvasElement) => {
+    const extension = canvas.getContext("webgl2")?.getExtension("WEBGL_lose_context");
+    extension?.loseContext();
+    return extension;
+  });
+  const notice = page.getByText(/^Your browser has paused the globe/);
+  await expect(notice).toBeVisible();
+  return async () => {
+    await graphics.evaluate((extension) => extension?.restoreContext());
+    await expect(notice).toHaveCount(0);
+  };
+}
+
 const picture = (page: Page) => page.screenshot({ mask: overlays(page) });
 
 /** Waits for the finer coasts, which come last. Without a graphics card, the globe looks finished for a while before. */

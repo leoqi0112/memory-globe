@@ -40,6 +40,15 @@
     -webkit-font-smoothing: antialiased;
   }
 
+  /* For someone who has asked their system for more contrast. The fine lines need it most. */
+  @media (prefers-contrast: more) {
+    :root {
+      --color-line: #7d7e88;
+      --color-muted: #d3d4da;
+      --color-faint: #b5b6be;
+    }
+  }
+
   ::selection {
     background: var(--color-visited);
     color: var(--color-ink);

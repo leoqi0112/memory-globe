@@ -1,7 +1,6 @@
-import type { CustomLayerInterface } from "maplibre-gl";
 import { FRAGMENT, VERTEX } from "./earth-shaders";
 import { CUBE, noiseCube } from "./noise";
-import { shaderLayer } from "./shader-layer";
+import { type Layer, shaderLayer } from "./shader-layer";
 import { closeness, inPicture, LEAN, SUN, slabOf, type Viewpoint } from "./view";
 
 type Options = {
@@ -18,9 +17,11 @@ const TILES = { across: 4, down: 2, size: 2048 };
 /** How long it takes until all of them can be seen, in milliseconds. */
 const APPEARING = 600;
 
-export type EarthLayer = CustomLayerInterface & {
+export type EarthLayer = Layer & {
   /** Hands over the next square of the coasts from close by. Until all of them are there, the others have to do. */
   add: (tile: ImageBitmap) => void;
+  /** How much of them the next picture shows, from 0 to 1. */
+  share: () => number;
   /** Whether it has something to do, even if nothing else has changed. */
   isBusy: () => boolean;
 };
@@ -33,29 +34,15 @@ export function earthLayer({ coast, ground, viewpoint, seconds }: Options): Eart
   let count = 0;
   /** When the last of them was there. */
   let complete = Number.POSITIVE_INFINITY;
-  /** How much of them the last picture has shown. */
   let share = 0;
 
-  const layer = shaderLayer("earth", VERTEX, FRAGMENT, ({ gl, density, set }) => {
+  const layer = shaderLayer("earth", VERTEX, FRAGMENT, ({ gl, sheet, density, set }) => {
     const { x, y, size, camera, height } = viewpoint();
     textures ??= {
       coast: textureOf(gl, coast, gl.R8, gl.RED),
       ground: textureOf(gl, ground, gl.RGB8, gl.RGB),
       noise: noiseOf(gl),
     };
-    const tile = waiting.shift();
-    if (tile) {
-      tiles ??= spaceForTiles(gl);
-      gl.bindTexture(gl.TEXTURE_2D, tiles);
-      const [left, top] = [(count % TILES.across) * TILES.size, Math.floor(count / TILES.across) * TILES.size];
-      gl.texSubImage2D(gl.TEXTURE_2D, 0, left, top, gl.RED, gl.UNSIGNED_BYTE, tile);
-      tile.close();
-      count++;
-      if (count === TILES.across * TILES.down) {
-        gl.generateMipmap(gl.TEXTURE_2D);
-        complete = performance.now();
-      }
-    }
     for (const [unit, texture] of [textures.coast, textures.ground, tiles ?? textures.coast].entries()) {
       gl.activeTexture(gl.TEXTURE0 + unit);
       gl.bindTexture(gl.TEXTURE_2D, texture);
@@ -66,12 +53,11 @@ export function earthLayer({ coast, ground, viewpoint, seconds }: Options): Eart
     set("ground", { unit: 1 });
     set("tiles", { unit: 2 });
     set("noise", { unit: 3 });
-    set("middle", [x * density, gl.drawingBufferHeight - y * density]);
+    set("middle", [x * density, sheet.height - y * density]);
     set("density", density);
     set("size", size);
     set("height", height);
     set("slab", slabOf(size));
-    share = Math.min(Math.max((performance.now() - complete) / APPEARING, 0), 1);
     set("detail", closeness(size) * share);
     set("seconds", seconds());
     set("camera", camera);
@@ -86,7 +72,26 @@ export function earthLayer({ coast, ground, viewpoint, seconds }: Options): Eart
   });
   return {
     ...layer,
+    /** Hands the next square over to the graphics card, also when the Earth does not have to be drawn again. */
+    prerender(gl) {
+      const tile = waiting.shift();
+      if (tile) {
+        tiles ??= spaceForTiles(gl);
+        gl.bindTexture(gl.TEXTURE_2D, tiles);
+        const [left, top] = [(count % TILES.across) * TILES.size, Math.floor(count / TILES.across) * TILES.size];
+        readAsNumbers(gl);
+        gl.texSubImage2D(gl.TEXTURE_2D, 0, left, top, gl.RED, gl.UNSIGNED_BYTE, tile);
+        tile.close();
+        count++;
+        if (count === TILES.across * TILES.down) {
+          gl.generateMipmap(gl.TEXTURE_2D);
+          complete = performance.now();
+        }
+      }
+      share = Math.min(Math.max((performance.now() - complete) / APPEARING, 0), 1);
+    },
     add: (tile) => waiting.push(tile),
+    share: () => share,
     // Not by the clock, because a slow computer can need more time for a picture than is left.
     isBusy: () => waiting.length > 0 || (Number.isFinite(complete) && share < 1),
   };
@@ -108,7 +113,6 @@ function spaceForTiles(gl: WebGL2RenderingContext): WebGLTexture {
   const texture = gl.createTexture();
   const [width, height] = [TILES.across * TILES.size, TILES.down * TILES.size];
   gl.bindTexture(gl.TEXTURE_2D, texture);
-  readAsNumbers(gl);
   gl.texStorage2D(gl.TEXTURE_2D, Math.log2(width) + 1, gl.R8, width, height);
   sharpen(gl);
   return texture;

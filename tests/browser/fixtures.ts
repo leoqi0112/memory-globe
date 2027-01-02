@@ -1,18 +1,24 @@
 import { test as base, expect, type Page } from "@playwright/test";
+import { hideChip, slowDownChip } from "./chip";
+
+type Options = { expectedConsole: RegExp[]; routeColour: string; chipTime: number | null };
 
 /**
  * Every test fails on any console message it did not expect, on any request outside the app's own address, and when it
  * would make the app ask Claude, because that costs money. Tests that need an answer give one themselves.
  */
-export const test = base.extend<{ expectedConsole: RegExp[]; routeColour: string; watch: undefined }>({
+export const test = base.extend<Options & { watch: undefined }>({
   expectedConsole: [[], { option: true }],
+  /** How many milliseconds the graphics chip seems to need for the Earth. */
+  chipTime: [null, { option: true }],
   /**
    * Nothing on the Earth has this colour. In their own one, which an empty text leaves them, the tests could not tell the
    * routes from foam and rivers.
    */
   routeColour: ["#ff00ff", { option: true }],
   watch: [
-    async ({ page, baseURL, expectedConsole, routeColour }, use) => {
+    async ({ page, baseURL, expectedConsole, routeColour, chipTime }, use) => {
+      await (chipTime === null ? hideChip(page) : slowDownChip(page, chipTime));
       // Only on the globe itself. The lists beside it stay as they are.
       const style = routeColour && `[data-state] { --color-route: ${routeColour} }`;
       await page.addInitScript((style) => {

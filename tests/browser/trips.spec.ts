@@ -510,10 +510,11 @@ test.describe("with movement", () => {
     };
     await expect.poll(cities, { intervals: [10] }).toBe(4);
     await expectRest(page);
+    // Above foam, the tests can lose sight of a plane that is still on its way.
+    await expect.poll(async () => (await look(page)).planes.length).toBe(1);
     const after = await look(page);
     expect(after.dots).toHaveLength(4);
     expect(after.lines.length).toBeGreaterThan(2 * before.lines.length);
-    expect(after.planes).toHaveLength(1);
   });
 
   test("goes along with the plane where no side of the globe shows the whole trip", async ({ page }) => {
