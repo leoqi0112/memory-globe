@@ -1,6 +1,6 @@
 "use client";
 
-import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { CURATED_CITIES } from "@/data/cities";
 import {
@@ -167,9 +167,10 @@ export function AtlasShell() {
     (panel.current ?? tabStop(list.current))?.focus({ preventScroll: true });
   }
 
-  function onKeyDown({ key, nativeEvent }: KeyboardEvent) {
+  // Heard from everywhere, because the focus can be nowhere at all. Safari takes it away from a button that is clicked.
+  const onKeyDown = useEffectEvent(({ key, isComposing }: KeyboardEvent) => {
     // While someone composes a word, as in Japanese, the key belongs to that.
-    if (key !== "Escape" || nativeEvent.isComposing) return;
+    if (key !== "Escape" || isComposing) return;
     if (search.typed !== "") {
       search.type("");
       field.current?.focus();
@@ -177,7 +178,11 @@ export function AtlasShell() {
     else if (isEditing) actions.editTrip(false);
     else if (selection) deselect();
     else replay.stop();
-  }
+  });
+  useEffect(() => {
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
 
   function changeTo(entry: CityEntry) {
     const { city } = entry;
@@ -191,11 +196,8 @@ export function AtlasShell() {
   const covered = search.typed !== "" ? "invisible" : search.isOpen ? "max-lg:invisible" : "";
 
   return (
-    <main
-      onKeyDown={onKeyDown}
-      // Clipped rather than hidden, so that not even moving the focus can push the page out of place.
-      className="atlas-layout relative isolate h-dvh overflow-clip"
-    >
+    // Clipped rather than hidden, so that not even moving the focus can push the page out of place.
+    <main className="atlas-layout relative isolate h-dvh overflow-clip">
       {/* One window on a wide screen. On a phone its upper part lies above the globe and the list below it. */}
       <div className="contents lg:flex lg:max-h-full lg:flex-col lg:self-start lg:p-4 lg:[grid-area:1/1/-1/2]">
         <header className="window m-2 mb-3 p-3 [grid-area:header] lg:m-0 lg:rounded-b-none! lg:border-b-0! lg:p-4 lg:pb-0 sideways:mr-2">

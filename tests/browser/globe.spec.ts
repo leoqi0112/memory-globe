@@ -715,18 +715,19 @@ test.describe("with movement", () => {
 
   test("brings a route back whole after a filter has hidden it", async ({ page }) => {
     await openAtlas(page);
-    await page.keyboard.press("Shift");
-    // The plane does not set off at once.
-    await expect.poll(async () => (await look(page)).lines.length, { timeout: A_WHILE }).toBeGreaterThan(LINE);
-    await expectRest(page);
+    const filter = (name: string) => page.getByRole("button", { name, exact: true }).click();
     const lineNow = async () => (await look(page)).lines.length;
+    // That leaves one trip. The plane of the other one could come around the edge of the globe at any time.
+    await filter("Visited");
+    // The plane does not set off at once.
+    await expect.poll(lineNow, { timeout: A_WHILE }).toBeGreaterThan(LINE);
+    await expectRest(page);
     const line = await lineNow();
-    const planned = page.getByRole("button", { name: "Planned", exact: true });
-    await planned.click();
-    expect(await lineNow()).toBe(0);
-    await planned.click();
-    // The cities fade in, but a plane would need several seconds to draw it again.
-    await expect.poll(lineNow, { intervals: [50], timeout: 1500 }).toBeGreaterThan(0.95 * line);
+    await filter("Wishlist");
+    await expect.poll(lineNow).toBe(0);
+    await filter("Visited");
+    // The cities fade in, but a plane would need several seconds to draw it again. At rest, it covers a part of it.
+    await expect.poll(lineNow, { intervals: [50], timeout: 1500 }).toBeGreaterThan(0.8 * line);
   });
 
   test("stops turning when someone asks for less movement", async ({ page }) => {

@@ -66,13 +66,16 @@ export async function expectStillness(page: Page) {
 
 export const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
 
-/** The same for whatever is on the globe, while the sea may move. A plane that is on its way flies to the end first. */
+/**
+ * The same for whatever is on the globe, while the sea may move. A plane that is on its way flies to the end first. Above a
+ * city it can be out of sight for more than half a second, so there is a whole second between the two looks.
+ */
 export async function expectRest(page: Page) {
   await expect
     .poll(
       async () => {
         const before = await look(page);
-        await page.waitForTimeout(500);
+        await page.waitForTimeout(1000);
         const after = await look(page);
         const marksIn = ({ dots, planes }: typeof before): Point[] => [...dots, ...planes];
         const [from, to] = [marksIn(before), marksIn(after)];

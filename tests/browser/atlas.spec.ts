@@ -169,6 +169,17 @@ test("works from the keyboard alone", async ({ page }) => {
   await expect(searchField(page)).toBeFocused();
 });
 
+test("closes what is open with Escape, even if nothing has the focus", async ({ page }) => {
+  await page.goto("./");
+  await choose(page, "Paris");
+  await expect(page.getByRole("heading", { name: "Paris" })).toBeVisible();
+  // In Safari, it is already enough to click a button.
+  await page.getByText(summary).click();
+  await expect(page.locator("body")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("heading", { name: "Paris" })).toHaveCount(0);
+});
+
 test("keeps the atlas between visits and adds the samples only once", async ({ page }) => {
   await page.goto("./");
   await expect(page.getByText(summary)).toBeVisible();

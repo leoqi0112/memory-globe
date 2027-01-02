@@ -87,6 +87,15 @@
 }
 
 /*
+ * A long word can be broken anywhere, so that it never widens what it stands in. Where it follows another piece of text
+ * without a space, as after a quotation mark, Safari only knows that from the second, older rule.
+ */
+@utility wrap-anywhere {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+/*
  * A window above the globe. Its colour has to be a picture of that colour: on a computer without graphics hardware, Chrome
  * shows the wrong part of the globe as soon as a plain colour covers its whole width.
  */
